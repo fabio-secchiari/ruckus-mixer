@@ -430,6 +430,12 @@ fn build(cfg: &EngineConfig, shared: &Arc<Shared>) -> (Running, EngineStatus) {
     });
 
     // --- Uscite -----------------------------------------------------------
+    {
+        let list = crate::devices::list_devices();
+        let names = |v: &[crate::DeviceInfo]| v.iter().map(|d| d.name.as_str()).collect::<Vec<_>>().join(" | ");
+        log::info!("dispositivi di riproduzione: {}", names(&list.outputs));
+        log::info!("dispositivi di registrazione: {}", names(&list.inputs));
+    }
     let virt = find_virtual_mic(cfg.virtual_mic.device.as_deref());
     let mut mon = find_output(cfg.monitor.device.as_deref());
     if virt.is_none() {
@@ -462,13 +468,13 @@ fn build(cfg: &EngineConfig, shared: &Arc<Shared>) -> (Running, EngineStatus) {
     let mut core = MixCore::new(strips, buses, cmd_rx, meters.clone());
 
     // Seconda uscita: riceve il suo mix tramite ring buffer e un resampler che segue la deriva dei clock.
-    let target2 = frames_for_ms(cfg.latency_ms, SAMPLE_RATE);
     let mut sec_tx: Option<rtrb::Producer<Frame>> = None;
     if let Some((dev, _bus)) = &secondary {
         let (tx, rx) = rtrb::RingBuffer::<Frame>::new(SAMPLE_RATE as usize);
-        match open_output(dev, shared, {
+        let latency_ms = cfg.latency_ms;
+        let opened = open_output(dev, shared, move |rate| {
             let mut src = RingSource(rx);
-            let mut rs = DriftResampler::new(SAMPLE_RATE, SAMPLE_RATE, target2);
+            let mut rs = DriftResampler::new(SAMPLE_RATE, rate, frames_for_ms(latency_ms, SAMPLE_RATE));
             let (mut l, mut r) = (vec![0.0f32; MAX_BLOCK], vec![0.0f32; MAX_BLOCK]);
             move |out: &mut [f32], ch: usize| {
                 for chunk in out.chunks_mut(MAX_BLOCK * ch) {
@@ -477,8 +483,9 @@ fn build(cfg: &EngineConfig, shared: &Arc<Shared>) -> (Running, EngineStatus) {
                     write_frames(chunk, ch, &l[..n], &r[..n]);
                 }
             }
-        }) {
-            Ok(s) => {
+        });
+        match opened {
+            Ok((s, _)) => {
                 run.streams.push(s);
                 sec_tx = Some(tx);
             }
@@ -489,30 +496,61 @@ fn build(cfg: &EngineConfig, shared: &Arc<Shared>) -> (Running, EngineStatus) {
     let clock_i = clock_bus.index();
     let other_i = 1 - clock_i;
     let meters_cb = meters.clone();
-    let main = open_output(&clock, shared, move |out: &mut [f32], ch: usize| {
-        let t0 = Instant::now();
-        let total = out.len() / ch;
-        for chunk in out.chunks_mut(MAX_BLOCK * ch) {
-            let n = chunk.len() / ch;
-            core.render(n);
-            let (l, r) = core.bus(clock_i, n);
-            write_frames(chunk, ch, l, r);
-            if let Some(tx) = sec_tx.as_mut() {
-                let (l2, r2) = core.bus(other_i, n);
-                for k in 0..n {
-                    if tx.push([l2[k], r2[k]]).is_err() {
-                        break;
+    let main = open_output(&clock, shared, move |rate| {
+        // Se il dispositivo non lavora a 48 kHz il mix viene prodotto a blocchi in una coda
+        // e convertito alla sua frequenza; altrimenti va dritto nel buffer del dispositivo.
+        let mut pull = (rate != SAMPLE_RATE).then(|| {
+            let (tx, rx) = rtrb::RingBuffer::<Frame>::new(SAMPLE_RATE as usize / 4);
+            (tx, RingSource(rx), DriftResampler::fixed(SAMPLE_RATE, rate))
+        });
+        let ratio = SAMPLE_RATE as f64 / rate as f64;
+        let (mut lb, mut rb) = (vec![0.0f32; MAX_BLOCK], vec![0.0f32; MAX_BLOCK]);
+        move |out: &mut [f32], ch: usize| {
+            let t0 = Instant::now();
+            let total = out.len() / ch;
+            let mut feed_secondary = |core: &MixCore, n: usize| {
+                if let Some(tx) = sec_tx.as_mut() {
+                    let (l2, r2) = core.bus(other_i, n);
+                    for k in 0..n {
+                        if tx.push([l2[k], r2[k]]).is_err() {
+                            break;
+                        }
+                    }
+                }
+            };
+            for chunk in out.chunks_mut(MAX_BLOCK * ch) {
+                let n = chunk.len() / ch;
+                match pull.as_mut() {
+                    None => {
+                        core.render(n);
+                        let (l, r) = core.bus(clock_i, n);
+                        write_frames(chunk, ch, l, r);
+                        feed_secondary(&core, n);
+                    }
+                    Some((tx, src, rs)) => {
+                        let need = (n as f64 * ratio).ceil() as usize + 8;
+                        while src.0.slots() < need {
+                            const STEP: usize = 256;
+                            core.render(STEP);
+                            let (l, r) = core.bus(clock_i, STEP);
+                            for k in 0..STEP {
+                                let _ = tx.push([l[k], r[k]]);
+                            }
+                            feed_secondary(&core, STEP);
+                        }
+                        rs.process(src, &mut lb[..n], &mut rb[..n]);
+                        write_frames(chunk, ch, &lb[..n], &rb[..n]);
                     }
                 }
             }
+            let budget = total as f32 / rate as f32;
+            let used = t0.elapsed().as_secs_f32();
+            let prev = f32::from_bits(meters_cb.load.load(Ordering::Relaxed));
+            meters_cb.load.store((prev * 0.95 + (used / budget.max(1e-6)) * 0.05).to_bits(), Ordering::Relaxed);
         }
-        let budget = total as f32 / SAMPLE_RATE as f32;
-        let used = t0.elapsed().as_secs_f32();
-        let prev = f32::from_bits(meters_cb.load.load(Ordering::Relaxed));
-        meters_cb.load.store((prev * 0.95 + (used / budget.max(1e-6)) * 0.05).to_bits(), Ordering::Relaxed);
     });
     match main {
-        Ok(s) => run.streams.push(s),
+        Ok((s, _)) => run.streams.push(s),
         Err(e) => {
             status.problems.push(format!("Impossibile aprire «{}» ({e})", device_name(&clock)));
             return (run, status);
@@ -542,19 +580,82 @@ fn write_frames(out: &mut [f32], ch: usize, l: &[f32], r: &[f32]) {
     }
 }
 
-/// Apre un'uscita a 48 kHz float. WASAPI converte da solo se il dispositivo lavora a un'altra frequenza.
-fn open_output<F>(device: &cpal::Device, shared: &Arc<Shared>, mut f: F) -> Result<cpal::Stream, String>
+/// Apre un'uscita alla frequenza nativa del dispositivo, chiedendo prima **2 canali**.
+/// Molti dispositivi (cuffie 7.1, «CABLE In 16 Ch») rifiutano il formato multicanale nativo
+/// costruito da cpal; in stereo ci pensa Windows a distribuire i canali. Se anche lo stereo
+/// viene rifiutato riprova con i canali nativi.
+/// `make` riceve la frequenza del dispositivo e restituisce il callback, che lavora sempre in f32.
+fn open_output<M, F>(device: &cpal::Device, shared: &Arc<Shared>, make: M) -> Result<(cpal::Stream, u32), String>
 where
+    M: FnOnce(u32) -> F,
     F: FnMut(&mut [f32], usize) + Send + 'static,
 {
     let def = device.default_output_config().map_err(|e| e.to_string())?;
-    let channels = def.channels().max(1);
-    let cfg = cpal::StreamConfig { channels, sample_rate: SAMPLE_RATE, buffer_size: cpal::BufferSize::Default };
+    let rate = def.sample_rate();
+    let native = def.channels().max(1);
+    // Il callback viene creato una volta sola e condiviso tra i tentativi (solo uno stream lo userà).
+    let f = Arc::new(Mutex::new(make(rate)));
+    let mut tries: Vec<(u16, cpal::SampleFormat)> = vec![(2.min(native), cpal::SampleFormat::F32), (native, def.sample_format())];
+    tries.dedup();
+    let mut last_err = String::new();
+    for (channels, format) in tries {
+        let cfg = cpal::StreamConfig { channels, sample_rate: rate, buffer_size: cpal::BufferSize::Default };
+        match build_output(device, cfg, format, f.clone(), shared) {
+            Ok(stream) => {
+                stream.play().map_err(|e| e.to_string())?;
+                log::info!("uscita «{}»: {} Hz, {} canali (nativi {}), {:?}", device_name(device), rate, channels, native, format);
+                return Ok((stream, rate));
+            }
+            Err(e) => {
+                log::warn!("uscita «{}»: {} canali {:?} rifiutati ({e})", device_name(device), channels, format);
+                last_err = e;
+            }
+        }
+    }
+    Err(last_err)
+}
+
+fn build_output<F>(
+    device: &cpal::Device,
+    cfg: cpal::StreamConfig,
+    format: cpal::SampleFormat,
+    f: Arc<Mutex<F>>,
+    shared: &Arc<Shared>,
+) -> Result<cpal::Stream, String>
+where
+    F: FnMut(&mut [f32], usize) + Send + 'static,
+{
+    let ch = cfg.channels as usize;
     let sh = shared.clone();
-    let ch = channels as usize;
-    let stream = device
-        .build_output_stream(cfg, move |d: &mut [f32], _: &cpal::OutputCallbackInfo| f(d, ch), move |e| on_stream_error(&sh, e), None)
-        .map_err(|e| e.to_string())?;
-    stream.play().map_err(|e| e.to_string())?;
-    Ok(stream)
+    let err = move |e| on_stream_error(&sh, e);
+    let mut tmp: Vec<f32> = Vec::with_capacity(16_384);
+    match format {
+        cpal::SampleFormat::F32 => device.build_output_stream(cfg, move |d: &mut [f32], _: &cpal::OutputCallbackInfo| (f.lock())(d, ch), err, None),
+        cpal::SampleFormat::I16 => device.build_output_stream(
+            cfg,
+            move |d: &mut [i16], _: &cpal::OutputCallbackInfo| {
+                tmp.resize(d.len(), 0.0);
+                (f.lock())(&mut tmp, ch);
+                for (o, s) in d.iter_mut().zip(&tmp) {
+                    *o = (s.clamp(-1.0, 1.0) * 32_767.0) as i16;
+                }
+            },
+            err,
+            None,
+        ),
+        cpal::SampleFormat::I32 => device.build_output_stream(
+            cfg,
+            move |d: &mut [i32], _: &cpal::OutputCallbackInfo| {
+                tmp.resize(d.len(), 0.0);
+                (f.lock())(&mut tmp, ch);
+                for (o, s) in d.iter_mut().zip(&tmp) {
+                    *o = (s.clamp(-1.0, 1.0) as f64 * 2_147_483_647.0) as i32;
+                }
+            },
+            err,
+            None,
+        ),
+        other => return Err(format!("formato {other} non supportato")),
+    }
+    .map_err(|e| e.to_string())
 }

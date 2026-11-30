@@ -13,7 +13,7 @@ pub mod soundboard;
 
 pub use appcapture::{list_audio_apps, AppInfo};
 pub use config::{BusId, EngineConfig, InputSource, InputStrip, OutputBus, Routes};
-pub use devices::{list_devices, DeviceInfo, DeviceList, VB_CABLE_OUTPUT_HINT};
+pub use devices::{is_vb_cable, list_devices, DeviceInfo, DeviceList};
 pub use engine::{Engine, EngineStatus, MeterSnapshot, StripMeter};
 pub use ruckus_dsp::{DenoiseMode, FxKind, FxParams, FxSlot};
 pub use soundboard::{sound_key, PlayMode, SoundInfo};
