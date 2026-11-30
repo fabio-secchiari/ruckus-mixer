@@ -214,7 +214,9 @@ impl Engine {
 
     /// Legge e azzera i picchi accumulati dall'ultima chiamata.
     pub fn meters(&self) -> MeterSnapshot {
-        let Some(m) = self.shared.meters.lock().clone() else { return MeterSnapshot::default() };
+        let Some(m) = self.shared.meters.lock().clone() else {
+            return MeterSnapshot { monitor_db: [-100.0; 2], virtual_mic_db: [-100.0; 2], ..Default::default() };
+        };
         let ids: Vec<String> = self.shared.config.lock().inputs.iter().map(|s| s.id.clone()).collect();
         let to_db = |p: [f32; 2]| [lin_to_db(p[0]), lin_to_db(p[1])];
         MeterSnapshot {
@@ -263,6 +265,8 @@ impl Drop for Engine {
 #[derive(Default)]
 struct Running {
     streams: Vec<cpal::Stream>,
+    #[cfg(windows)]
+    outputs: Vec<crate::winout::WinOutput>,
     captures: Vec<AppCapture>,
 }
 
@@ -486,7 +490,7 @@ fn build(cfg: &EngineConfig, shared: &Arc<Shared>) -> (Running, EngineStatus) {
         });
         match opened {
             Ok((s, _)) => {
-                run.streams.push(s);
+                s.keep(&mut run);
                 sec_tx = Some(tx);
             }
             Err(e) => status.problems.push(format!("Cuffie: impossibile aprire «{}» ({e})", device_name(dev))),
@@ -550,7 +554,7 @@ fn build(cfg: &EngineConfig, shared: &Arc<Shared>) -> (Running, EngineStatus) {
         }
     });
     match main {
-        Ok((s, _)) => run.streams.push(s),
+        Ok((s, _)) => s.keep(&mut run),
         Err(e) => {
             status.problems.push(format!("Impossibile aprire «{}» ({e})", device_name(&clock)));
             return (run, status);
@@ -580,39 +584,70 @@ fn write_frames(out: &mut [f32], ch: usize, l: &[f32], r: &[f32]) {
     }
 }
 
-/// Apre un'uscita alla frequenza nativa del dispositivo, chiedendo prima **2 canali**.
-/// Molti dispositivi (cuffie 7.1, «CABLE In 16 Ch») rifiutano il formato multicanale nativo
-/// costruito da cpal; in stereo ci pensa Windows a distribuire i canali. Se anche lo stereo
-/// viene rifiutato riprova con i canali nativi.
+enum OutStream {
+    Cpal(cpal::Stream),
+    #[cfg(windows)]
+    Win(crate::winout::WinOutput),
+}
+
+impl OutStream {
+    fn keep(self, run: &mut Running) {
+        match self {
+            OutStream::Cpal(s) => run.streams.push(s),
+            #[cfg(windows)]
+            OutStream::Win(w) => run.outputs.push(w),
+        }
+    }
+}
+
+/// Apre un'uscita stereo a 48 kHz. Su Windows usa WASAPI diretto (vedi `winout`), con ripiego su cpal.
 /// `make` riceve la frequenza del dispositivo e restituisce il callback, che lavora sempre in f32.
-fn open_output<M, F>(device: &cpal::Device, shared: &Arc<Shared>, make: M) -> Result<(cpal::Stream, u32), String>
+fn open_output<M, F>(device: &cpal::Device, shared: &Arc<Shared>, make: M) -> Result<(OutStream, u32), String>
 where
     M: FnOnce(u32) -> F,
     F: FnMut(&mut [f32], usize) + Send + 'static,
 {
-    let def = device.default_output_config().map_err(|e| e.to_string())?;
-    let rate = def.sample_rate();
-    let native = def.channels().max(1);
+    let rate = SAMPLE_RATE;
     // Il callback viene creato una volta sola e condiviso tra i tentativi (solo uno stream lo userà).
     let f = Arc::new(Mutex::new(make(rate)));
+    let mut errors: Vec<String> = Vec::new();
+
+    #[cfg(windows)]
+    {
+        let id = device.id().map(|i| i.id().to_string()).unwrap_or_default();
+        let sh = shared.clone();
+        let on_error: Arc<dyn Fn() + Send + Sync> = Arc::new(move || sh.needs_rebuild.store(true, Ordering::Relaxed));
+        match crate::winout::open(id, device_name(device), f.clone(), on_error, rate) {
+            Ok(w) => {
+                log::info!("uscita «{}»: {} Hz stereo (WASAPI)", device_name(device), rate);
+                return Ok((OutStream::Win(w), rate));
+            }
+            Err(e) => {
+                log::warn!("uscita «{}»: WASAPI diretto rifiutato ({e}), provo con cpal", device_name(device));
+                errors.push(e);
+            }
+        }
+    }
+
+    let def = device.default_output_config().map_err(|e| e.to_string())?;
+    let native = def.channels().max(1);
     let mut tries: Vec<(u16, cpal::SampleFormat)> = vec![(2.min(native), cpal::SampleFormat::F32), (native, def.sample_format())];
     tries.dedup();
-    let mut last_err = String::new();
     for (channels, format) in tries {
         let cfg = cpal::StreamConfig { channels, sample_rate: rate, buffer_size: cpal::BufferSize::Default };
         match build_output(device, cfg, format, f.clone(), shared) {
             Ok(stream) => {
                 stream.play().map_err(|e| e.to_string())?;
                 log::info!("uscita «{}»: {} Hz, {} canali (nativi {}), {:?}", device_name(device), rate, channels, native, format);
-                return Ok((stream, rate));
+                return Ok((OutStream::Cpal(stream), rate));
             }
             Err(e) => {
                 log::warn!("uscita «{}»: {} canali {:?} rifiutati ({e})", device_name(device), channels, format);
-                last_err = e;
+                errors.push(e);
             }
         }
     }
-    Err(last_err)
+    Err(errors.join(" · "))
 }
 
 fn build_output<F>(
