@@ -580,7 +580,10 @@ fn write_frames(out: &mut [f32], ch: usize, l: &[f32], r: &[f32]) {
     }
 }
 
-/// Apre un'uscita nel formato nativo del dispositivo (quello del mixer di Windows, che non fallisce mai).
+/// Apre un'uscita alla frequenza nativa del dispositivo, chiedendo prima **2 canali**.
+/// Molti dispositivi (cuffie 7.1, «CABLE In 16 Ch») rifiutano il formato multicanale nativo
+/// costruito da cpal; in stereo ci pensa Windows a distribuire i canali. Se anche lo stereo
+/// viene rifiutato riprova con i canali nativi.
 /// `make` riceve la frequenza del dispositivo e restituisce il callback, che lavora sempre in f32.
 fn open_output<M, F>(device: &cpal::Device, shared: &Arc<Shared>, make: M) -> Result<(cpal::Stream, u32), String>
 where
@@ -589,48 +592,70 @@ where
 {
     let def = device.default_output_config().map_err(|e| e.to_string())?;
     let rate = def.sample_rate();
-    let channels = def.channels().max(1);
-    let cfg = cpal::StreamConfig { channels, sample_rate: rate, buffer_size: cpal::BufferSize::Default };
-    let ch = channels as usize;
-    let mut f = make(rate);
+    let native = def.channels().max(1);
+    // Il callback viene creato una volta sola e condiviso tra i tentativi (solo uno stream lo userà).
+    let f = Arc::new(Mutex::new(make(rate)));
+    let mut tries: Vec<(u16, cpal::SampleFormat)> = vec![(2.min(native), cpal::SampleFormat::F32), (native, def.sample_format())];
+    tries.dedup();
+    let mut last_err = String::new();
+    for (channels, format) in tries {
+        let cfg = cpal::StreamConfig { channels, sample_rate: rate, buffer_size: cpal::BufferSize::Default };
+        match build_output(device, cfg, format, f.clone(), shared) {
+            Ok(stream) => {
+                stream.play().map_err(|e| e.to_string())?;
+                log::info!("uscita «{}»: {} Hz, {} canali (nativi {}), {:?}", device_name(device), rate, channels, native, format);
+                return Ok((stream, rate));
+            }
+            Err(e) => {
+                log::warn!("uscita «{}»: {} canali {:?} rifiutati ({e})", device_name(device), channels, format);
+                last_err = e;
+            }
+        }
+    }
+    Err(last_err)
+}
+
+fn build_output<F>(
+    device: &cpal::Device,
+    cfg: cpal::StreamConfig,
+    format: cpal::SampleFormat,
+    f: Arc<Mutex<F>>,
+    shared: &Arc<Shared>,
+) -> Result<cpal::Stream, String>
+where
+    F: FnMut(&mut [f32], usize) + Send + 'static,
+{
+    let ch = cfg.channels as usize;
     let sh = shared.clone();
     let err = move |e| on_stream_error(&sh, e);
-    let stream = match def.sample_format() {
-        cpal::SampleFormat::F32 => device.build_output_stream(cfg, move |d: &mut [f32], _: &cpal::OutputCallbackInfo| f(d, ch), err, None),
-        cpal::SampleFormat::I16 => {
-            let mut tmp: Vec<f32> = Vec::with_capacity(16_384);
-            device.build_output_stream(
-                cfg,
-                move |d: &mut [i16], _: &cpal::OutputCallbackInfo| {
-                    tmp.resize(d.len(), 0.0);
-                    f(&mut tmp, ch);
-                    for (o, s) in d.iter_mut().zip(&tmp) {
-                        *o = (s.clamp(-1.0, 1.0) * 32_767.0) as i16;
-                    }
-                },
-                err,
-                None,
-            )
-        }
-        cpal::SampleFormat::I32 => {
-            let mut tmp: Vec<f32> = Vec::with_capacity(16_384);
-            device.build_output_stream(
-                cfg,
-                move |d: &mut [i32], _: &cpal::OutputCallbackInfo| {
-                    tmp.resize(d.len(), 0.0);
-                    f(&mut tmp, ch);
-                    for (o, s) in d.iter_mut().zip(&tmp) {
-                        *o = (s.clamp(-1.0, 1.0) as f64 * 2_147_483_647.0) as i32;
-                    }
-                },
-                err,
-                None,
-            )
-        }
+    let mut tmp: Vec<f32> = Vec::with_capacity(16_384);
+    match format {
+        cpal::SampleFormat::F32 => device.build_output_stream(cfg, move |d: &mut [f32], _: &cpal::OutputCallbackInfo| (f.lock())(d, ch), err, None),
+        cpal::SampleFormat::I16 => device.build_output_stream(
+            cfg,
+            move |d: &mut [i16], _: &cpal::OutputCallbackInfo| {
+                tmp.resize(d.len(), 0.0);
+                (f.lock())(&mut tmp, ch);
+                for (o, s) in d.iter_mut().zip(&tmp) {
+                    *o = (s.clamp(-1.0, 1.0) * 32_767.0) as i16;
+                }
+            },
+            err,
+            None,
+        ),
+        cpal::SampleFormat::I32 => device.build_output_stream(
+            cfg,
+            move |d: &mut [i32], _: &cpal::OutputCallbackInfo| {
+                tmp.resize(d.len(), 0.0);
+                (f.lock())(&mut tmp, ch);
+                for (o, s) in d.iter_mut().zip(&tmp) {
+                    *o = (s.clamp(-1.0, 1.0) as f64 * 2_147_483_647.0) as i32;
+                }
+            },
+            err,
+            None,
+        ),
         other => return Err(format!("formato {other} non supportato")),
     }
-    .map_err(|e| e.to_string())?;
-    stream.play().map_err(|e| e.to_string())?;
-    log::info!("uscita «{}»: {} Hz, {} canali, {:?}", device_name(device), rate, channels, def.sample_format());
-    Ok((stream, rate))
+    .map_err(|e| e.to_string())
 }

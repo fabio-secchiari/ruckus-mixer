@@ -37,10 +37,10 @@ Ruckus usa [VB-CABLE](https://vb-audio.com/Cable/), un driver gratuito che crea 
 3. Tasto destro su `VBCABLE_Setup_x64.exe` → **Esegui come amministratore** → **Install Driver**.
 4. **Riavvia il PC.**
 5. Controlla in *Impostazioni → Sistema → Audio* (oppure `mmsys.cpl`):
-   - tra i dispositivi di **riproduzione** c'è **CABLE Input**;
+   - tra i dispositivi di **riproduzione** c'è **CABLE Input**. Le versioni recenti del driver lo chiamano **Altoparlanti (VB-Audio Virtual Cable)** e aggiungono **CABLE In 16 Ch**: Ruckus sceglie da solo quello stereo;
    - tra quelli di **registrazione** c'è **CABLE Output**.
-6. Consigliato: in `mmsys.cpl`, sia per *CABLE Input* sia per *CABLE Output*, apri *Proprietà → Avanzate* e scegli **48000 Hz**. È la frequenza interna di Ruckus, così Windows non deve convertire.
-7. **Non** impostare *CABLE Input* come dispositivo predefinito di Windows. Le tue cuffie restano quelle predefinite.
+6. Consigliato: in `mmsys.cpl`, sia per l'uscita di VB-CABLE sia per *CABLE Output*, apri *Proprietà → Avanzate* e scegli **48000 Hz**. È la frequenza interna di Ruckus, così Windows non deve convertire.
+7. **Non** impostare l'uscita di VB-CABLE come dispositivo predefinito di Windows. Le tue cuffie restano quelle predefinite.
 
 Se vieni da Voicemeeter puoi disinstallarlo. Ruckus non ne ha bisogno, e i suoi dispositivi virtuali («VoiceMeeter Input», ecc.) nei menu creano solo confusione.
 
@@ -91,7 +91,7 @@ Il tasto finale no: l'opzione *Non passare il tasto al gioco* è attiva di defau
 Funziona con i giochi in *finestra senza bordi* (borderless). Con lo *schermo intero esclusivo* Windows non permette ad altre finestre di stare sopra.
 
 **Sento scatti o crepitii.**
-In *Impostazioni → Margine dei buffer* prova 20 o 30 ms. Controlla anche che CABLE Input/Output siano a 48000 Hz (passo 6 dell'installazione).
+In *Impostazioni → Margine dei buffer* prova 20 o 30 ms. Controlla anche che le due voci di VB-CABLE siano a 48000 Hz (passo 6 dell'installazione).
 
 **Quanto ritardo aggiunge?**
 Circa 30–40 ms dal microfono al mic virtuale: buffer d'ingresso, 10 ms di riduzione del rumore e il periodo d'uscita. In chat vocale non si nota.

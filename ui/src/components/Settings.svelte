@@ -61,7 +61,7 @@
       </select>
     </label>
     <label class="opt">
-      <div><b>Mic virtuale</b><span class="sub">Di solito «CABLE Input (VB-Audio Virtual Cable)»</span></div>
+      <div><b>Mic virtuale</b><span class="sub">«CABLE Input» o «Altoparlanti (VB-Audio Virtual Cable)», non «CABLE In 16 Ch»</span></div>
       <select class="field" value={audio.virtual_mic.device ?? ""} onfocus={refreshDevices} onchange={(e) => setDevice("virtual_mic", e.currentTarget.value)}>
         <option value="">Automatico (VB-CABLE)</option>
         {#each app.devices.outputs as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
