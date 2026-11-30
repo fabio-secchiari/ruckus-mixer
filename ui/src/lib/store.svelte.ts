@@ -101,7 +101,17 @@ export function setRecordedHandler(h: RecordedHandler | null) {
 
 export async function init() {
   try {
-    const s = await api.snapshot();
+    // All'avvio il motore può non essere ancora pronto: riprova per qualche secondo prima di arrendersi.
+    let s: Awaited<ReturnType<typeof api.snapshot>> | null = null;
+    for (let i = 0; ; i++) {
+      try {
+        s = await api.snapshot();
+        break;
+      } catch (e) {
+        if (i >= 20) throw e;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    }
     app.settings = s.settings;
     app.devices = s.devices;
     app.status = s.status;

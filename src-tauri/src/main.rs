@@ -194,29 +194,52 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Identificatore dell'app (uguale a `identifier` in tauri.conf.json): dà il nome alla cartella dei dati.
+const APP_ID: &str = "io.github.ruckus-mixer";
+
+/// Stessa cartella di `app.path().app_config_dir()`, ma calcolata prima che Tauri parta:
+/// lo stato deve esistere prima che la finestra possa chiamare un comando.
+fn config_dir() -> std::path::PathBuf {
+    let base = if cfg!(windows) {
+        std::env::var_os("APPDATA").map(std::path::PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join("Library/Application Support"))
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(std::path::PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))
+    };
+    base.unwrap_or_else(std::env::temp_dir).join(APP_ID)
+}
+
 fn main() {
     env_logger::Builder::from_env(
         env_logger::Env::default().default_filter_or("info,symphonia=error,symphonia_core=error,symphonia_bundle_mp3=error"),
     )
     .init();
     let start_minimized = std::env::args().any(|a| a == MINIMIZED_ARG);
+    let path = config_dir().join("settings.json");
+    log::info!("impostazioni in {}", path.display());
+    let state = AppState::new(Settings::load(&path), path);
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![MINIMIZED_ARG])))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        // Lo stato va registrato qui e non in `setup`: la finestra può già chiamare comandi
+        // prima che `setup` finisca (succede nella versione installata, che carica più in fretta).
+        .manage(state)
         .setup(move |app| {
-            let dir = app.path().app_config_dir()?;
-            let path = dir.join("settings.json");
-            let mut settings = Settings::load(&path);
-            if settings.library.root.is_none() {
-                // Prima volta: una cartella "Ruckus Soundboard" dentro Musica.
-                let base = app.path().audio_dir().or_else(|_| app.path().home_dir())?;
-                settings.library.root = Some(base.join("Ruckus Soundboard"));
+            {
+                let state = app.state::<AppState>();
+                let mut s = state.settings.lock();
+                if s.library.root.is_none() {
+                    // Prima volta: una cartella "Ruckus Soundboard" dentro Musica.
+                    let base = app.path().audio_dir().or_else(|_| app.path().home_dir())?;
+                    s.library.root = Some(base.join("Ruckus Soundboard"));
+                }
             }
-            log::info!("impostazioni in {}", path.display());
-            app.manage(AppState::new(settings, path));
 
             let handle = app.handle().clone();
             let hk = Hotkeys::start(move |ev| on_hotkey(&handle, ev));
