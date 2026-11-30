@@ -289,7 +289,16 @@ fn host_thread(shared: Arc<Shared>, rx: mpsc::Receiver<HostMsg>) {
             drop(std::mem::take(&mut running)); // ferma tutto prima di riaprire i dispositivi
             *shared.cmd.lock() = None;
             let cfg = shared.config.lock().clone();
-            let (r, status) = build(&cfg, &shared);
+            let (mut r, mut status) = build(&cfg, &shared, false);
+            // Se il mic virtuale non si apre, teniamo almeno le cuffie: si sente e si vedono i meter.
+            if !status.running && status.virtual_mic_device.is_some() {
+                let first = std::mem::take(&mut status.problems);
+                drop(r);
+                (r, status) = build(&cfg, &shared, true);
+                let mut problems: Vec<String> = first.into_iter().filter(|p| !p.starts_with("Cuffie")).collect();
+                problems.extend(status.problems.into_iter().filter(|p| !p.contains("VB-CABLE non trovato")));
+                status.problems = problems;
+            }
             running = r;
             log::info!("motore audio: {:?}", status);
             *shared.status.lock() = status;
@@ -373,7 +382,7 @@ fn on_stream_error(shared: &Shared, e: cpal::Error) {
     }
 }
 
-fn build(cfg: &EngineConfig, shared: &Arc<Shared>) -> (Running, EngineStatus) {
+fn build(cfg: &EngineConfig, shared: &Arc<Shared>, skip_virtual: bool) -> (Running, EngineStatus) {
     let mut run = Running::default();
     let mut status = EngineStatus::default();
     let meters = Arc::new(Meters::new(cfg.inputs.len()));
@@ -440,7 +449,7 @@ fn build(cfg: &EngineConfig, shared: &Arc<Shared>) -> (Running, EngineStatus) {
         log::info!("dispositivi di riproduzione: {}", names(&list.outputs));
         log::info!("dispositivi di registrazione: {}", names(&list.inputs));
     }
-    let virt = find_virtual_mic(cfg.virtual_mic.device.as_deref());
+    let virt = if skip_virtual { None } else { find_virtual_mic(cfg.virtual_mic.device.as_deref()) };
     let mut mon = find_output(cfg.monitor.device.as_deref());
     if virt.is_none() {
         status.problems.push(if cfg.virtual_mic.device.is_some() {
@@ -556,7 +565,8 @@ fn build(cfg: &EngineConfig, shared: &Arc<Shared>) -> (Running, EngineStatus) {
     match main {
         Ok((s, _)) => s.keep(&mut run),
         Err(e) => {
-            status.problems.push(format!("Impossibile aprire «{}» ({e})", device_name(&clock)));
+            let label = if clock_bus == BusId::VirtualMic { "Mic virtuale" } else { "Cuffie" };
+            status.problems.push(format!("{label}: impossibile aprire «{}» ({e})", device_name(&clock)));
             return (run, status);
         }
     }
@@ -646,6 +656,10 @@ where
                 errors.push(e);
             }
         }
+    }
+    // 0x8889000A = AUDCLNT_E_DEVICE_IN_USE: un altro programma tiene il dispositivo in modalità esclusiva.
+    if errors.iter().any(|e| e.contains("8889000A") || e.contains("-2004287478")) {
+        return Err("dispositivo occupato in modalità esclusiva da un altro programma (spesso Voicemeeter: chiudilo dalla tray)".into());
     }
     Err(errors.join(" · "))
 }
