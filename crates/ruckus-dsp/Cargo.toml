@@ -4,6 +4,8 @@ description = "Effetti audio in tempo reale per Ruckus: gate, compressore, EQ, l
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
 
 [dependencies]
 serde.workspace = true

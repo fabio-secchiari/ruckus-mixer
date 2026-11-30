@@ -647,6 +647,10 @@ where
             }
         }
     }
+    // 0x8889000A = AUDCLNT_E_DEVICE_IN_USE: un altro programma tiene il dispositivo in modalità esclusiva.
+    if errors.iter().any(|e| e.contains("8889000A") || e.contains("-2004287478")) {
+        return Err("dispositivo occupato in modalità esclusiva da un altro programma (spesso Voicemeeter: chiudilo dalla tray)".into());
+    }
     Err(errors.join(" · "))
 }
 
