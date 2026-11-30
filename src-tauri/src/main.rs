@@ -191,7 +191,10 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
 }
 
 fn main() {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    env_logger::Builder::from_env(
+        env_logger::Env::default().default_filter_or("info,symphonia=error,symphonia_core=error,symphonia_bundle_mp3=error"),
+    )
+    .init();
     let start_minimized = std::env::args().any(|a| a == MINIMIZED_ARG);
 
     tauri::Builder::default()
