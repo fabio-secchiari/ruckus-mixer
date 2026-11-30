@@ -27,13 +27,13 @@
     <header class="top">
       <div class="brand">
         <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
-          <rect x="1" y="1" width="24" height="24" rx="6" fill="#20242d" stroke="#3a4150" />
-          <line x1="8" y1="6" x2="8" y2="20" stroke="#5a6170" stroke-width="1.5" />
-          <line x1="13" y1="6" x2="13" y2="20" stroke="#5a6170" stroke-width="1.5" />
-          <line x1="18" y1="6" x2="18" y2="20" stroke="#5a6170" stroke-width="1.5" />
-          <rect x="5.5" y="14" width="5" height="3" rx="1" fill="#f1a544" />
-          <rect x="10.5" y="8" width="5" height="3" rx="1" fill="#f1a544" />
-          <rect x="15.5" y="11" width="5" height="3" rx="1" fill="#f1a544" />
+          <rect x="1" y="1" width="24" height="24" rx="6" style="fill: var(--panel-2); stroke: var(--line-2)" />
+          <line x1="8" y1="6" x2="8" y2="20" style="stroke: var(--dim)" stroke-width="1.5" />
+          <line x1="13" y1="6" x2="13" y2="20" style="stroke: var(--dim)" stroke-width="1.5" />
+          <line x1="18" y1="6" x2="18" y2="20" style="stroke: var(--dim)" stroke-width="1.5" />
+          <rect x="5.5" y="14" width="5" height="3" rx="1" style="fill: var(--accent)" />
+          <rect x="10.5" y="8" width="5" height="3" rx="1" style="fill: var(--accent)" />
+          <rect x="15.5" y="11" width="5" height="3" rx="1" style="fill: var(--accent)" />
         </svg>
         <span class="name">RUCKUS</span>
       </div>
@@ -87,11 +87,11 @@
 <style>
   .app { height: 100vh; display: grid; grid-template-rows: auto 1fr auto; gap: 12px; padding: 14px 16px 10px; }
   main { overflow: auto; min-height: 0; padding-bottom: 6px; }
-  .top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+  .top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel); padding: 8px 12px; }
   .brand { display: flex; align-items: center; gap: 10px; }
   .name { font-family: var(--f-display); font-stretch: 125%; font-weight: 800; font-size: 18px; letter-spacing: 0.04em; }
-  .tabs { display: flex; gap: 2px; background: var(--well); border-radius: 8px; padding: 3px; }
-  .tab { border: 0; background: transparent; padding: 7px 14px; border-radius: 6px; font-family: var(--f-display); font-stretch: 112%; font-weight: 600; font-size: 13px; color: var(--muted); }
+  .tabs { display: flex; gap: 2px; background: var(--well); border-radius: var(--r-box); padding: 3px; }
+  .tab { border: 0; background: transparent; padding: 7px 14px; border-radius: var(--r-ctl); font-family: var(--f-display); font-stretch: 112%; font-weight: 600; font-size: 13px; color: var(--muted); }
   .tab[aria-selected="true"] { background: var(--panel-2); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line-2); }
   .tab:hover { color: var(--fg); }
   .right { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -106,5 +106,5 @@
   .status .ok { color: var(--ok); }
   .status .warn { border: 0; background: none; color: var(--warn); font: inherit; padding: 0; text-decoration: underline; }
   .fatal { max-width: 640px; }
-  .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; padding: 9px 14px; font-size: 13px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); z-index: 20; max-width: calc(100% - 32px); }
+  .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--r-box); padding: 9px 14px; font-size: 13px; box-shadow: 0 10px 30px var(--shadow); z-index: 20; max-width: calc(100% - 32px); }
 </style>

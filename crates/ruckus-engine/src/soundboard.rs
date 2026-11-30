@@ -250,7 +250,7 @@ pub fn decode_file(path: &Path) -> Result<SoundData, DecodeError> {
 // Riproduzione (thread audio)
 // ---------------------------------------------------------------------------
 
-pub(crate) const MAX_VOICES: usize = 16;
+pub(crate) const MAX_VOICES: usize = 32;
 const FADE_FRAMES: f32 = 480.0; // 10 ms di dissolvenza quando fermi un suono
 
 pub(crate) struct Voice {

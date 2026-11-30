@@ -165,7 +165,7 @@
       </div>
       <button class="btn" onclick={autoAssign} disabled={!categories.length}>Assegna tasti a «{category === ALL ? (categories[0] ?? "…") : category}»</button>
       <div class="opt">
-        <div><b>Ripremere ferma il suono</b><span class="sub">Altrimenti riparte da capo</span></div>
+        <div><b>Ripremere ferma il suono</b><span class="sub">Altrimenti ogni pressione aggiunge una copia (spam)</span></div>
         <button class="toggle" aria-label="Ripremere ferma il suono" aria-pressed={app.settings!.library.press_again_stops}
           onclick={() => { const v = !app.settings!.library.press_again_stops; app.settings!.library.press_again_stops = v; api.setPressAgainStops(v); }}></button>
       </div>
@@ -188,14 +188,14 @@
   .board { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
   .main { display: grid; gap: 12px; align-content: start; }
   .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .tabs { display: flex; flex-wrap: wrap; gap: 2px; background: var(--well); border-radius: 8px; padding: 3px; flex: 1 1 auto; min-width: 0; }
-  .tabs button { border: 0; background: transparent; padding: 6px 12px; border-radius: 6px; font-size: 13px; color: var(--muted); }
+  .tabs { display: flex; flex-wrap: wrap; gap: 2px; background: var(--well); border-radius: var(--r-box); padding: 3px; flex: 1 1 auto; min-width: 0; }
+  .tabs button { border: 0; background: transparent; padding: 6px 12px; border-radius: var(--r-ctl); font-size: 13px; color: var(--muted); }
   .tabs button[aria-selected="true"] { background: var(--panel-2); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line-2); }
   .tabs .n { font-family: var(--f-mono); font-size: 11px; color: var(--dim); margin-left: 3px; }
   .search { flex: 0 1 200px; }
   .pads { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
   .pad {
-    position: relative; overflow: hidden; border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px;
+    position: relative; overflow: hidden; border: 1px solid var(--line); background: var(--panel-2); border-radius: var(--r-box);
     padding: 10px 10px 9px; text-align: left; display: grid; gap: 6px; min-height: 96px; align-content: start;
     transition: border-color 0.12s, transform 0.08s;
   }
@@ -228,7 +228,7 @@
   .routes { display: grid; gap: 5px; }
   .route {
     display: flex; align-items: center; justify-content: space-between; gap: 6px; border: 1px solid var(--line); background: transparent;
-    border-radius: 5px; padding: 5px 8px; font-size: 12px; color: var(--muted); text-align: left;
+    border-radius: var(--r-ctl); padding: 5px 8px; font-size: 12px; color: var(--muted); text-align: left;
   }
   .route .sw { width: 24px; height: 13px; border-radius: 7px; background: var(--led-off); position: relative; }
   .route .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 9px; height: 9px; border-radius: 50%; background: var(--dim); transition: transform 0.15s; }

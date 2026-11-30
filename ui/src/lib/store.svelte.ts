@@ -1,5 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
+import { BUILTIN, applyTheme, parseTheme, type Theme } from "./theme";
 import type { AppInfo, BusId, DeviceList, EngineStatus, HotkeyEvent, LibraryPayload, MetersPayload, Settings } from "./types";
 
 export type View = "mixer" | "board" | "keys" | "settings";
@@ -17,7 +18,36 @@ export const app = $state({
   hotkeysGlobal: false,
   autostart: false,
   version: "",
+  userThemes: [] as Theme[],
+  themeErrors: [] as string[],
 });
+
+export async function loadThemes() {
+  try {
+    const files = await api.listThemes();
+    const themes: Theme[] = [];
+    const errors: string[] = [];
+    for (const f of files) {
+      const t = parseTheme(f.content, f.file);
+      if (typeof t === "string") errors.push(t);
+      else themes.push(t);
+    }
+    app.userThemes = themes;
+    app.themeErrors = errors;
+  } catch {
+    app.userThemes = [];
+  }
+  applyCurrentTheme();
+}
+
+export function allThemes(): Theme[] {
+  return [...BUILTIN, ...app.userThemes];
+}
+
+export function applyCurrentTheme() {
+  const id = app.settings?.app.theme ?? BUILTIN[0].id;
+  applyTheme(allThemes().find((t) => t.id === id) ?? BUILTIN[0]);
+}
 
 export const meters = $state({
   strips: {} as Record<string, { db: [number, number]; gate: boolean | null }>,
@@ -78,6 +108,8 @@ export async function init() {
     app.autostart = s.autostart;
     app.version = s.version;
     app.ready = true;
+    applyCurrentTheme();
+    loadThemes();
   } catch (e) {
     app.error = String(e);
     return;
@@ -100,7 +132,11 @@ export async function init() {
     refreshDevices();
   });
   await listen<LibraryPayload>("library", ({ payload }) => (app.library = payload));
-  await listen<Settings>("settings", ({ payload }) => (app.settings = payload));
+  await listen<Settings>("settings", ({ payload }) => {
+    const themeChanged = payload.app.theme !== app.settings?.app.theme;
+    app.settings = payload;
+    if (themeChanged) loadThemes();
+  });
   await listen<HotkeyEvent>("hotkey", ({ payload }) => {
     if (payload.type === "pressed") ui.lastHit = { action: payload.action, t: performance.now() };
     if (payload.type === "recorded") onRecorded?.(payload.combo);

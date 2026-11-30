@@ -43,9 +43,9 @@
 </div>
 
 <style>
-  .compact { height: 100vh; display: grid; grid-template-rows: auto 1fr; background: #15181e; border: 1px solid var(--line-2); }
+  .compact { height: 100vh; display: grid; grid-template-rows: auto 1fr; background: var(--panel); border: 1px solid var(--line-2); }
   .bar { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 4px 10px; background: var(--panel-2); border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
-  .x { border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; padding: 2px 8px; border-radius: 4px; }
+  .x { border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; padding: 2px 8px; border-radius: var(--r-ctl); }
   .x:hover { background: var(--line); color: var(--fg); }
   .body { padding: 10px; display: grid; gap: 8px; align-content: start; overflow: auto; }
   .mic { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: 12px; }
@@ -53,7 +53,7 @@
   .hbar { position: relative; height: 6px; border-radius: 3px; overflow: hidden; background: linear-gradient(90deg, var(--ok) 0 70%, var(--warn) 70% 90%, var(--hot) 90%); }
   .hbar i { position: absolute; top: 0; right: 0; bottom: 0; background: var(--led-off); }
   .pads { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
-  .pad { border: 1px solid var(--line); background: var(--panel-2); border-radius: 5px; padding: 6px; font-size: 11px; text-align: left; line-height: 1.2; min-height: 46px; display: grid; align-content: space-between; overflow: hidden; }
+  .pad { border: 1px solid var(--line); background: var(--panel-2); border-radius: var(--r-ctl); padding: 6px; font-size: 11px; text-align: left; line-height: 1.2; min-height: 46px; display: grid; align-content: space-between; overflow: hidden; }
   .pad small { color: var(--dim); font-size: 10px; }
   .pad.playing { border-color: var(--accent); background: var(--accent-soft); }
   .foot { display: flex; gap: 6px; justify-content: space-between; }

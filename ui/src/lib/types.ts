@@ -77,7 +77,7 @@ export interface Settings {
     press_again_stops: boolean;
   };
   hotkeys: { active: string; profiles: Profile[]; options: HotkeyOptions };
-  app: { close_to_tray: boolean };
+  app: { close_to_tray: boolean; theme: string };
 }
 
 export interface DeviceInfo {

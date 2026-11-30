@@ -44,6 +44,13 @@ export const api = {
   cancelRecording: () => invoke<void>("cancel_recording"),
   autoAssign: (category: string) => invoke<number>("auto_assign", { category }),
 
+  listThemes: () => invoke<{ file: string; content: string }[]>("list_themes"),
+  importTheme: (path: string) => invoke<string>("import_theme", { path }),
+  saveTheme: (name: string, content: string) => invoke<string>("save_theme", { name, content }),
+  deleteTheme: (file: string) => invoke<void>("delete_theme", { file }),
+  openThemesFolder: () => invoke<void>("open_themes_folder"),
+  setTheme: (id: string) => invoke<void>("set_theme", { id }),
+
   setAutostart: (enabled: boolean) => invoke<boolean>("set_autostart", { enabled }),
   setCloseToTray: (value: boolean) => invoke<void>("set_close_to_tray", { value }),
   toggleCompact: () => invoke<void>("toggle_compact"),

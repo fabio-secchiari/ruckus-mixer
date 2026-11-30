@@ -4,6 +4,7 @@
 mod commands;
 mod settings;
 mod state;
+mod themes;
 
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};

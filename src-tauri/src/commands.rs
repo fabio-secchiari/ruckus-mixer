@@ -419,6 +419,42 @@ pub fn auto_assign(app: AppHandle, state: State<'_, AppState>, category: String)
     assigned
 }
 
+// --- Temi -----------------------------------------------------------------
+
+#[tauri::command]
+pub fn list_themes(app: AppHandle) -> R<Vec<crate::themes::ThemeFile>> {
+    crate::themes::list(&app)
+}
+
+#[tauri::command]
+pub fn import_theme(app: AppHandle, path: PathBuf) -> R<String> {
+    crate::themes::import(&app, &path)
+}
+
+#[tauri::command]
+pub fn save_theme(app: AppHandle, name: String, content: String) -> R<String> {
+    crate::themes::save(&app, &name, &content)
+}
+
+#[tauri::command]
+pub fn delete_theme(app: AppHandle, file: String) -> R<()> {
+    crate::themes::delete(&app, &file)
+}
+
+#[tauri::command]
+pub fn open_themes_folder(app: AppHandle) -> R<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let d = crate::themes::dir(&app)?;
+    app.opener().open_path(d.display().to_string(), None::<&str>).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_theme(app: AppHandle, state: State<'_, AppState>, id: String) {
+    state.settings.lock().app.theme = id;
+    state.mark_dirty();
+    let _ = app.emit("settings", state.full_settings());
+}
+
 // --- App ------------------------------------------------------------------
 
 #[tauri::command]
@@ -487,6 +523,12 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         start_recording,
         cancel_recording,
         auto_assign,
+        list_themes,
+        import_theme,
+        save_theme,
+        delete_theme,
+        open_themes_folder,
+        set_theme,
         set_autostart,
         set_close_to_tray,
         toggle_compact,

@@ -55,13 +55,13 @@
   .fader { position: relative; width: 100%; height: 100%; touch-action: none; cursor: ns-resize; }
   .fader::before {
     content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 4px; margin-left: -2px;
-    background: #05070a; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--line);
+    background: color-mix(in srgb, var(--well) 70%, #000); border-radius: 2px; box-shadow: inset 0 0 0 1px var(--line);
   }
   .zero { position: absolute; left: 18%; right: 18%; height: 1px; background: var(--line-2); }
   .cap {
     position: absolute; left: 50%; width: 40px; height: 24px; margin-left: -20px; margin-bottom: -12px;
-    border-radius: 4px; background: linear-gradient(#3b414e, #262b35); border: 1px solid #4b5364;
-    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.5);
+    border-radius: var(--r-ctl); background: linear-gradient(var(--cap-top), var(--cap-bottom)); border: 1px solid var(--cap-border);
+    box-shadow: 0 3px 6px var(--shadow);
   }
   .cap::after {
     content: ""; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; margin-top: -1px;
