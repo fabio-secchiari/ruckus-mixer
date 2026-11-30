@@ -1,0 +1,13 @@
+# Build
+/target
+/dist
+/node_modules
+/src-tauri/gen/schemas
+*.tmp
+
+# Editor e sistema
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+Thumbs.db

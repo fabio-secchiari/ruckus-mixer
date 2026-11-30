@@ -1,0 +1,24 @@
+[package]
+name = "ruckus"
+description = "Mixer audio per Windows con riduzione del rumore, effetti e soundboard."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+default-run = "ruckus"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+ruckus-engine = { path = "../crates/ruckus-engine" }
+ruckus-hotkeys = { path = "../crates/ruckus-hotkeys" }
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-opener = "2"
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+parking_lot.workspace = true
+env_logger = "0.11"

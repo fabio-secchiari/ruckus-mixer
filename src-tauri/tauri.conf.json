@@ -1,0 +1,54 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Ruckus",
+  "version": "0.1.0",
+  "identifier": "io.github.ruckus-mixer",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build",
+    "devUrl": "http://localhost:5173",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Ruckus",
+        "width": 1280,
+        "height": 860,
+        "minWidth": 760,
+        "minHeight": 560,
+        "visible": false,
+        "backgroundColor": "#111318"
+      },
+      {
+        "label": "compact",
+        "title": "Ruckus · compatta",
+        "url": "index.html#compact",
+        "width": 300,
+        "height": 380,
+        "resizable": false,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false,
+        "backgroundColor": "#15181e"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "shortDescription": "Mixer audio con riduzione del rumore e soundboard",
+    "longDescription": "Ruckus manda a Discord, ai giochi e a OBS un microfono pulito, l'audio dei programmi che scegli e i suoni della tua soundboard.",
+    "copyright": "GPL-3.0-or-later",
+    "category": "Music",
+    "windows": {
+      "nsis": { "installMode": "currentUser" }
+    }
+  }
+}

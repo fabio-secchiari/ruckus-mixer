@@ -1,0 +1,125 @@
+//! Scorciatoie globali per Ruckus.
+//!
+//! I tasti si chiamano come `KeyboardEvent.code` del browser (`ControlRight`, `Numpad1`, `F13`…):
+//! sono nomi di posizione fisica, quindi uguali con tastiera italiana o americana, e la UI
+//! li può mostrare senza tabelle in più.
+//!
+//! Su Windows si usa un hook `WH_KEYBOARD_LL`: funziona anche con un gioco a schermo intero
+//! in primo piano e distingue Ctrl destro da sinistro, cosa che `RegisterHotKey` non sa fare.
+
+mod matcher;
+#[cfg(windows)]
+mod win;
+
+pub use matcher::{is_modifier, Binding, Matcher, Outcome, TriggerMode};
+
+use std::sync::Arc;
+
+use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
+
+/// Cosa succede quando l'utente preme qualcosa.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum HotkeyEvent {
+    /// Una scorciatoia è stata premuta.
+    Pressed { action: String },
+    /// Il tasto principale di una scorciatoia è stato rilasciato (serve ai suoni "tieni premuto").
+    Released { action: String },
+    /// In modalità registrazione: la combinazione premuta.
+    Recorded { combo: Vec<String> },
+    /// Registrazione annullata con Esc.
+    RecordCancelled,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct HotkeyOptions {
+    /// Se falso le scorciatoie sono ignorate (comodo mentre scrivi in chat).
+    pub enabled: bool,
+    /// Il tasto principale di una scorciatoia non arriva al programma in primo piano.
+    pub swallow: bool,
+    pub mode: TriggerMode,
+    /// Tempo massimo tra tasto guida e secondo tasto in modalità sequenza.
+    pub sequence_timeout_ms: u32,
+}
+
+impl Default for HotkeyOptions {
+    fn default() -> Self {
+        Self { enabled: true, swallow: true, mode: TriggerMode::Chord, sequence_timeout_ms: 1500 }
+    }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) struct Shared {
+    pub matcher: Mutex<Matcher>,
+    pub tx: crossbeam_channel::Sender<HotkeyEvent>,
+}
+
+/// Gestore delle scorciatoie. Finché esiste, l'hook è attivo.
+pub struct Hotkeys {
+    shared: Arc<Shared>,
+    #[cfg(windows)]
+    hook: Option<win::HookThread>,
+    _dispatch: std::thread::JoinHandle<()>,
+}
+
+impl Hotkeys {
+    /// Avvia l'ascolto. `on_event` viene chiamato su un thread dedicato, mai dentro l'hook.
+    pub fn start(on_event: impl Fn(HotkeyEvent) + Send + 'static) -> Self {
+        let (tx, rx) = crossbeam_channel::unbounded::<HotkeyEvent>();
+        let shared = Arc::new(Shared { matcher: Mutex::new(Matcher::default()), tx });
+        let dispatch = std::thread::Builder::new()
+            .name("ruckus scorciatoie".into())
+            .spawn(move || {
+                for ev in rx {
+                    on_event(ev);
+                }
+            })
+            .expect("thread scorciatoie");
+        #[cfg(windows)]
+        let hook = match win::HookThread::start(shared.clone()) {
+            Ok(h) => Some(h),
+            Err(e) => {
+                log::error!("impossibile installare l'hook di tastiera: {e}");
+                None
+            }
+        };
+        #[cfg(not(windows))]
+        log::warn!("scorciatoie globali disponibili solo su Windows");
+        Hotkeys {
+            shared,
+            #[cfg(windows)]
+            hook,
+            _dispatch: dispatch,
+        }
+    }
+
+    /// `true` se l'hook globale è attivo (solo Windows).
+    pub fn is_global(&self) -> bool {
+        #[cfg(windows)]
+        {
+            self.hook.is_some()
+        }
+        #[cfg(not(windows))]
+        {
+            false
+        }
+    }
+
+    pub fn set_bindings(&self, bindings: Vec<Binding>) {
+        self.shared.matcher.lock().set_bindings(bindings);
+    }
+
+    pub fn set_options(&self, opts: HotkeyOptions) {
+        self.shared.matcher.lock().set_options(opts);
+    }
+
+    /// La prossima combinazione premuta non attiva nulla: viene restituita come [`HotkeyEvent::Recorded`].
+    pub fn start_recording(&self) {
+        self.shared.matcher.lock().start_recording();
+    }
+
+    pub fn cancel_recording(&self) {
+        self.shared.matcher.lock().cancel_recording();
+    }
+}

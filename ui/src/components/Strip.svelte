@@ -1,0 +1,178 @@
+<script lang="ts">
+  import Fader from "./Fader.svelte";
+  import Meter from "./Meter.svelte";
+  import { pos } from "./scale";
+  import { FX, fmtDb } from "../lib/fx";
+  import { api, throttle, errText } from "../lib/api";
+  import { app, meters, ui, toast, refreshApps, busKey } from "../lib/store.svelte";
+  import type { BusId, InputStrip, OutputBus, Routes } from "../lib/types";
+
+  type Props = { strip: InputStrip; bus?: undefined } | { bus: BusId; strip?: undefined };
+  let props: Props = $props();
+
+  const isIn = $derived(!!props.strip);
+  const data: InputStrip | OutputBus = $derived(props.strip ?? app.settings!.audio[props.bus!]);
+  const key = $derived(props.strip ? props.strip.id : busKey(props.bus!));
+  const level = $derived(
+    props.strip ? (meters.strips[props.strip.id]?.db ?? [-100, -100]) : props.bus === "monitor" ? meters.monitor : meters.virtual,
+  );
+  const gate = $derived(data.chain.find((c) => c.kind === "gate" && c.on));
+  const threshold = $derived(gate && gate.kind === "gate" ? gate.threshold_db + data.gain_db : null);
+
+  const sendGain = throttle((v: number) => (props.strip ? api.setStripGain(props.strip.id, v) : api.setBusGain(props.bus!, v)));
+  function setGain(v: number) {
+    data.gain_db = v;
+    sendGain(v);
+  }
+  function setMute() {
+    data.mute = !data.mute;
+    (props.strip ? api.setStripMute(props.strip.id, data.mute) : api.setBusMute(props.bus!, data.mute)).catch((e) => toast(errText(e)));
+  }
+  function toggleRoute(k: keyof Routes) {
+    const s = props.strip!;
+    s.routes[k] = !s.routes[k];
+    api.setStripRoutes(s.id, { ...s.routes });
+  }
+
+  // --- sorgente -----------------------------------------------------------
+  const sourceValue = $derived.by(() => {
+    if (!props.strip) return props.bus === "monitor" ? (app.settings!.audio.monitor.device ?? "") : (app.settings!.audio.virtual_mic.device ?? "");
+    const src = props.strip.source;
+    if (src.type === "device" || src.type === "loopback") return src.device ?? "";
+    if (src.type === "app") return src.exe ?? "";
+    return "";
+  });
+
+  async function changeSource(v: string) {
+    try {
+      if (!props.strip) {
+        await api.setBusDevice(props.bus!, v || null);
+        app.settings!.audio[props.bus!].device = v || null;
+        return;
+      }
+      const s = props.strip;
+      const t = s.source.type;
+      const source =
+        t === "device" ? { type: "device" as const, device: v || null }
+        : t === "loopback" ? { type: "loopback" as const, device: v || null }
+        : { type: "app" as const, exe: v || null };
+      s.source = source;
+      await api.setStripSource(s.id, source);
+    } catch (e) {
+      toast(errText(e));
+    }
+  }
+
+  const kindLabel = $derived(
+    !props.strip ? "Uscita"
+    : props.strip.source.type === "app" ? "App"
+    : props.strip.source.type === "loopback" ? "Audio di sistema"
+    : props.strip.source.type === "soundboard" ? "Soundboard"
+    : "Ingresso",
+  );
+  const note = $derived(
+    props.bus === "virtual_mic" ? "Discord, giochi e OBS lo vedono come «CABLE Output»."
+    : props.bus === "monitor" ? "Quello che senti tu."
+    : props.strip?.source.type === "app" ? "Solo il suono di quel programma."
+    : "",
+  );
+</script>
+
+<div
+  class="strip"
+  class:sel={ui.selected === key}
+  role="group"
+  aria-label={data.name}
+  onpointerdown={(e) => { if (!(e.target as HTMLElement).closest("select,button,.fader")) ui.selected = key; }}
+>
+  <div class="head">
+    <span class="label">{kindLabel}</span>
+    <h3>{data.name}</h3>
+    {#if props.strip?.source.type === "soundboard"}
+      <span class="src mono" title={app.library.root ?? ""}>{app.library.sounds.length} suoni</span>
+    {:else if props.strip?.source.type === "app"}
+      <select class="dev" aria-label="Programma da catturare" value={sourceValue} onfocus={refreshApps} onchange={(e) => changeSource(e.currentTarget.value)}>
+        <option value="">Scegli un programma…</option>
+        {#each app.apps as a (a.exe)}<option value={a.exe}>{a.exe}</option>{/each}
+        {#if sourceValue && !app.apps.some((a) => a.exe === sourceValue)}
+          <option value={sourceValue}>{sourceValue} (non in esecuzione)</option>
+        {/if}
+      </select>
+    {:else}
+      {@const list = props.strip?.source.type === "device" ? app.devices.inputs : app.devices.outputs}
+      <select class="dev" aria-label="Dispositivo di {data.name}" value={sourceValue} onchange={(e) => changeSource(e.currentTarget.value)}>
+        <option value="">{props.bus === "virtual_mic" ? "Automatico (VB-CABLE)" : "Predefinito di Windows"}</option>
+        {#each list as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
+      </select>
+    {/if}
+    {#if note}<span class="note">{note}</span>{/if}
+  </div>
+
+  <div class="fxchips">
+    {#each data.chain as fx}
+      <span class="fxchip" class:on={fx.on}><i></i>{FX[fx.kind].short}</span>
+    {/each}
+  </div>
+
+  <div class="channel">
+    <Meter db={level} {threshold} />
+    <div class="scale" aria-hidden="true">
+      {#each [6, 0, -12, -24, -40, -60] as d}
+        <span style:bottom="{pos(d) * 100}%">{d > 0 ? "+" + d : d === 0 ? "0" : "−" + -d}</span>
+      {/each}
+    </div>
+    <Fader value={data.gain_db} label="Volume {data.name}" onchange={setGain} />
+  </div>
+
+  <div class="readout"><span class="label">Volume</span><span class="mono">{fmtDb(data.gain_db)} dB</span></div>
+
+  {#if props.strip}
+    <div class="routes">
+      <button class="route" aria-pressed={props.strip.routes.monitor} onclick={() => toggleRoute("monitor")}><span>→ Cuffie</span><span class="sw"></span></button>
+      <button class="route" aria-pressed={props.strip.routes.virtual_mic} onclick={() => toggleRoute("virtual_mic")}><span>→ Mic virtuale</span><span class="sw"></span></button>
+    </div>
+  {/if}
+  <button class="btn mute" aria-pressed={data.mute} onclick={setMute}>Mute</button>
+</div>
+
+<style>
+  .strip {
+    flex: 1 0 168px; max-width: 230px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px; display: grid; gap: 10px; align-content: start; transition: border-color 0.15s;
+  }
+  .strip.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .head { display: grid; gap: 3px; min-width: 0; }
+  h3 { margin: 0; font-family: var(--f-display); font-weight: 700; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dev, .src {
+    width: 100%; background: var(--well); border: 1px solid var(--line); border-radius: 5px; font-size: 11.5px;
+    color: var(--muted); padding: 4px 6px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;
+  }
+  .dev option { background: var(--panel); color: var(--fg); }
+  .note { font-size: 11px; color: var(--dim); line-height: 1.35; }
+  .fxchips { display: flex; flex-wrap: wrap; gap: 4px; min-height: 18px; }
+  .fxchip {
+    display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: var(--well); border-radius: 4px;
+    padding: 2px 6px; font-family: var(--f-display); font-stretch: 112%; font-weight: 700; font-size: 9.5px; letter-spacing: 0.08em; color: var(--dim);
+  }
+  .fxchip i { width: 5px; height: 5px; border-radius: 50%; background: var(--led-off); }
+  .fxchip.on { color: var(--fg); }
+  .fxchip.on i { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+  .channel { display: grid; grid-template-columns: auto auto 1fr; gap: 6px; height: 230px; background: var(--well); border-radius: 6px; padding: 10px 8px; }
+  .scale { position: relative; width: 22px; font-family: var(--f-mono); font-size: 9px; color: var(--dim); }
+  .scale span { position: absolute; right: 0; transform: translateY(50%); }
+  .readout { display: flex; justify-content: space-between; align-items: baseline; }
+  .readout .mono { font-size: 13px; }
+  .routes { display: grid; gap: 5px; }
+  .route {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; border: 1px solid var(--line); background: transparent;
+    border-radius: 5px; padding: 5px 8px; font-size: 12px; color: var(--muted); text-align: left;
+  }
+  .route .sw { width: 24px; height: 13px; border-radius: 7px; background: var(--led-off); position: relative; flex: none; transition: background 0.15s; }
+  .route .sw::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 9px; height: 9px; border-radius: 50%; background: var(--dim);
+    transition: transform 0.15s, background 0.15s;
+  }
+  .route[aria-pressed="true"] { color: var(--fg); border-color: var(--accent-line); background: var(--accent-soft); }
+  .route[aria-pressed="true"] .sw { background: rgba(241, 165, 68, 0.35); }
+  .route[aria-pressed="true"] .sw::after { transform: translateX(11px); background: var(--accent); }
+</style>

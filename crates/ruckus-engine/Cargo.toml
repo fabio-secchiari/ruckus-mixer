@@ -1,0 +1,24 @@
+[package]
+name = "ruckus-engine"
+description = "Motore audio di Ruckus: dispositivi, mix, soundboard, cattura delle app."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ruckus-dsp = { path = "../ruckus-dsp" }
+serde.workspace = true
+log.workspace = true
+thiserror.workspace = true
+parking_lot.workspace = true
+cpal = { version = "0.18", features = ["realtime"] }
+rtrb = "0.4"
+walkdir = "2"
+symphonia = { version = "0.6", default-features = false, features = ["mp3", "pcm", "wav", "ogg", "vorbis", "flac", "aac", "isomp4", "adpcm"] }
+
+[target.'cfg(windows)'.dependencies]
+wasapi = "0.28"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+
+[dev-dependencies]
+serde_json.workspace = true

@@ -1,0 +1,28 @@
+[workspace]
+resolver = "2"
+members = ["crates/ruckus-dsp", "crates/ruckus-engine", "crates/ruckus-hotkeys", "src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/fabio-secchiari/ruckus-mixer"
+rust-version = "1.80"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+log = "0.4"
+thiserror = "2"
+parking_lot = "0.12"
+crossbeam-channel = "0.5"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+opt-level = 3
+strip = true
+
+# Il DSP deve essere veloce anche in debug, altrimenti il denoise gratta.
+[profile.dev.package."*"]
+opt-level = 2

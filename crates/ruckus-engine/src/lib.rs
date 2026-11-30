@@ -1,0 +1,19 @@
+//! Motore audio di Ruckus.
+//!
+//! - [`Engine`] apre i dispositivi e mixa in tempo reale.
+//! - [`soundboard::Library`] legge e decodifica la cartella dei suoni.
+//! - [`list_devices`] e [`list_audio_apps`] servono alla UI per i menu.
+
+mod appcapture;
+pub mod config;
+mod devices;
+mod engine;
+mod mixcore;
+pub mod soundboard;
+
+pub use appcapture::{list_audio_apps, AppInfo};
+pub use config::{BusId, EngineConfig, InputSource, InputStrip, OutputBus, Routes};
+pub use devices::{list_devices, DeviceInfo, DeviceList, VB_CABLE_OUTPUT_HINT};
+pub use engine::{Engine, EngineStatus, MeterSnapshot, StripMeter};
+pub use ruckus_dsp::{DenoiseMode, FxKind, FxParams, FxSlot};
+pub use soundboard::{sound_key, PlayMode, SoundInfo};
