@@ -4,6 +4,8 @@ description = "Motore audio di Ruckus: dispositivi, mix, soundboard, cattura del
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
 
 [dependencies]
 ruckus-dsp = { path = "../ruckus-dsp" }
@@ -19,6 +21,7 @@ symphonia = { version = "0.6", default-features = false, features = ["mp3", "pcm
 [target.'cfg(windows)'.dependencies]
 wasapi = "0.28"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+windows = { version = "0.62", features = ["Win32_System_Threading"] }
 
 [dev-dependencies]
 serde_json.workspace = true

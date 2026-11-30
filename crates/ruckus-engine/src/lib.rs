@@ -10,6 +10,8 @@ mod devices;
 mod engine;
 mod mixcore;
 pub mod soundboard;
+#[cfg(windows)]
+mod winout;
 
 pub use appcapture::{list_audio_apps, AppInfo};
 pub use config::{BusId, EngineConfig, InputSource, InputStrip, OutputBus, Routes};
