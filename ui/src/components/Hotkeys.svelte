@@ -27,12 +27,15 @@
   let newName = $state("");
   let confirmDelete = $state(false);
 
-  // Tasti premuti ora (solo con la finestra in primo piano).
-  let down = $state<string[]>([]);
+  // Tasti premuti ora: dall'hook globale se c'è (anche con altre finestre in primo piano), altrimenti dalla finestra.
+  let localDown = $state<string[]>([]);
+  const down = $derived(app.hotkeysGlobal ? ui.keysDown : localDown);
   $effect(() => {
-    const kd = (e: KeyboardEvent) => { if (!down.includes(e.code)) down = [...down, e.code]; };
-    const ku = (e: KeyboardEvent) => (down = down.filter((c) => c !== e.code));
-    const blur = () => (down = []);
+    ui.keysDown = [];
+    api.setKeyMonitor(true).catch(() => {});
+    const kd = (e: KeyboardEvent) => { if (!localDown.includes(e.code)) localDown = [...localDown, e.code]; };
+    const ku = (e: KeyboardEvent) => (localDown = localDown.filter((c) => c !== e.code));
+    const blur = () => (localDown = []);
     window.addEventListener("keydown", kd);
     window.addEventListener("keyup", ku);
     window.addEventListener("blur", blur);
@@ -40,6 +43,7 @@
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keyup", ku);
       window.removeEventListener("blur", blur);
+      api.setKeyMonitor(false).catch(() => {});
       stopRecording();
     };
   });

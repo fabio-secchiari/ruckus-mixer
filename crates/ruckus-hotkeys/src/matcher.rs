@@ -55,6 +55,8 @@ pub struct Matcher {
     bindings: Vec<Binding>,
     opts: HotkeyOptions,
     down: Vec<String>,
+    /// Quando è stato premuto ciascun tasto in `down`.
+    down_at: Vec<Instant>,
     /// Tasti principali di scorciatoie in corso: (tasto, azione, inghiottito).
     active: Vec<(String, String, bool)>,
     leader_candidate: Option<String>,
@@ -84,7 +86,21 @@ impl Matcher {
     /// Toglie dai tasti premuti quelli che in realtà sono già stati rilasciati
     /// (Windows a volte non manda il rilascio, es. dopo Ctrl+Alt+Canc).
     pub fn prune(&mut self, is_down: impl Fn(&str) -> bool) {
-        self.down.retain(|k| is_down(k));
+        self.prune_stale(Duration::ZERO, Instant::now() + Duration::from_secs(1), is_down);
+    }
+
+    /// Come [`Matcher::prune`], ma solo per i tasti premuti da almeno `age`.
+    pub fn prune_stale(&mut self, age: Duration, now: Instant, is_down: impl Fn(&str) -> bool) {
+        let mut i = 0;
+        while i < self.down.len() {
+            let old = now.saturating_duration_since(self.down_at[i]) >= age;
+            if old && !is_down(&self.down[i]) {
+                self.down.remove(i);
+                self.down_at.remove(i);
+            } else {
+                i += 1;
+            }
+        }
     }
 
     fn same_set(a: &[String], b: &[String]) -> bool {
@@ -100,6 +116,7 @@ impl Matcher {
             };
         }
         self.down.push(code.to_string());
+        self.down_at.push(now);
 
         if self.recording {
             if code == "Escape" && self.down.len() == 1 {
@@ -148,7 +165,10 @@ impl Matcher {
     }
 
     pub fn key_up(&mut self, code: &str, now: Instant) -> Outcome {
-        self.down.retain(|k| k != code);
+        if let Some(i) = self.down.iter().position(|k| k == code) {
+            self.down.remove(i);
+            self.down_at.remove(i);
+        }
         let mut out = Outcome::pass();
         if let Some(pos) = self.active.iter().position(|a| a.0 == code) {
             let (_, action, swallow) = self.active.remove(pos);
@@ -261,6 +281,10 @@ mod tests {
         let mut m = m(TriggerMode::Chord);
         let t = Instant::now();
         m.key_down("ControlRight", t);
+        // Appena premuto: anche se Windows lo desse per rilasciato non va tolto.
+        m.prune_stale(Duration::from_secs(2), t, |_| false);
+        assert_eq!(pressed(&m.key_down("F13", t)), None, "Ctrl dx è ancora premuto, F13 da solo non scatta");
+        m.key_up("F13", t);
         m.prune(|_| false); // il rilascio di Ctrl si è perso
         assert_eq!(pressed(&m.key_down("F13", t)), Some("macro"));
         m.key_up("F13", t);

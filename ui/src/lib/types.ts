@@ -144,4 +144,5 @@ export type HotkeyEvent =
   | { type: "pressed"; action: string }
   | { type: "released"; action: string }
   | { type: "recorded"; combo: string[] }
-  | { type: "record_cancelled" };
+  | { type: "record_cancelled" }
+  | { type: "key"; code: string; down: boolean };

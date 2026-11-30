@@ -42,6 +42,7 @@ export const api = {
   setHotkeyOptions: (options: HotkeyOptions) => invoke<void>("set_hotkey_options", { options }),
   startRecording: () => invoke<boolean>("start_recording"),
   cancelRecording: () => invoke<void>("cancel_recording"),
+  setKeyMonitor: (on: boolean) => invoke<void>("set_key_monitor", { on }),
   autoAssign: (category: string) => invoke<number>("auto_assign", { category }),
 
   listThemes: () => invoke<{ file: string; content: string }[]>("list_themes"),

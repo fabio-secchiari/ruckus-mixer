@@ -30,6 +30,8 @@ pub enum HotkeyEvent {
     Recorded { combo: Vec<String> },
     /// Registrazione annullata con Esc.
     RecordCancelled,
+    /// Un tasto premuto o rilasciato (solo con [`Hotkeys::set_monitor`] attivo).
+    Key { code: String, down: bool },
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -53,6 +55,10 @@ impl Default for HotkeyOptions {
 pub(crate) struct Shared {
     pub matcher: Mutex<Matcher>,
     pub tx: crossbeam_channel::Sender<HotkeyEvent>,
+    /// Se vero l'hook manda anche ogni tasto premuto/rilasciato (pannello «Tasti premuti ora»).
+    pub monitor: std::sync::atomic::AtomicBool,
+    /// Tasti visti dall'hook, per la diagnostica nel log.
+    pub seen: std::sync::atomic::AtomicU32,
 }
 
 /// Gestore delle scorciatoie. Finché esiste, l'hook è attivo.
@@ -67,7 +73,7 @@ impl Hotkeys {
     /// Avvia l'ascolto. `on_event` viene chiamato su un thread dedicato, mai dentro l'hook.
     pub fn start(on_event: impl Fn(HotkeyEvent) + Send + 'static) -> Self {
         let (tx, rx) = crossbeam_channel::unbounded::<HotkeyEvent>();
-        let shared = Arc::new(Shared { matcher: Mutex::new(Matcher::default()), tx });
+        let shared = Arc::new(Shared { matcher: Mutex::new(Matcher::default()), tx, monitor: Default::default(), seen: Default::default() });
         let dispatch = std::thread::Builder::new()
             .name("ruckus scorciatoie".into())
             .spawn(move || {
@@ -117,6 +123,11 @@ impl Hotkeys {
     /// La prossima combinazione premuta non attiva nulla: viene restituita come [`HotkeyEvent::Recorded`].
     pub fn start_recording(&self) {
         self.shared.matcher.lock().start_recording();
+    }
+
+    /// Attiva o disattiva l'invio di ogni tasto come [`HotkeyEvent::Key`].
+    pub fn set_monitor(&self, on: bool) {
+        self.shared.monitor.store(on, std::sync::atomic::Ordering::Relaxed);
     }
 
     pub fn cancel_recording(&self) {

@@ -37,6 +37,7 @@ impl HookThread {
                         return;
                     }
                 };
+                log::info!("hook di tastiera installato");
                 let _ = tx.send(Ok(GetCurrentThreadId()));
                 // L'hook viene chiamato dentro questo ciclo di messaggi.
                 let mut msg = MSG::default();
@@ -77,11 +78,20 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
         if !fake_ctrl {
             if let Some(name) = code_name(kb.vkCode, kb.scanCode, extended) {
                 if let Some(shared) = SHARED.read().clone() {
+                    if shared.seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 3 {
+                        log::info!("hook: ricevuto {name} ({})", if down { "giù" } else { "su" });
+                    }
+                    if shared.monitor.load(std::sync::atomic::Ordering::Relaxed) {
+                        let _ = shared.tx.send(crate::HotkeyEvent::Key { code: name.to_string(), down });
+                    }
                     let now = Instant::now();
                     let outcome = {
                         let mut m = shared.matcher.lock();
                         if down {
-                            m.prune(is_physically_down);
+                            // Se un rilascio si è perso (es. dopo Ctrl+Alt+Canc) togliamo i modificatori
+                            // che Windows dà per rilasciati, ma solo se premuti da più di 2 secondi:
+                            // appena premuti lo stato asincrono può non essere ancora aggiornato.
+                            m.prune_stale(std::time::Duration::from_secs(2), now, is_physically_down);
                             m.key_down(name, now)
                         } else {
                             m.key_up(name, now)
@@ -133,6 +143,28 @@ fn code_name(vk: u32, scan: u32, ext: bool) -> Option<&'static str> {
         0x41..=0x5A => LETTERS[(vk - 0x41) as usize],
         0x60..=0x69 => NUMPAD[(vk - 0x60) as usize],
         0x70..=0x87 => FKEYS[(vk - 0x70) as usize],
+        // Alcune tastiere/driver mandano i codici generici: destra/sinistra si capisce da scan code e flag.
+        0x10 => {
+            if scan == 0x36 {
+                "ShiftRight"
+            } else {
+                "ShiftLeft"
+            }
+        }
+        0x11 => {
+            if ext {
+                "ControlRight"
+            } else {
+                "ControlLeft"
+            }
+        }
+        0x12 => {
+            if ext {
+                "AltRight"
+            } else {
+                "AltLeft"
+            }
+        }
         0xA0 => "ShiftLeft",
         0xA1 => "ShiftRight",
         0xA2 => "ControlLeft",

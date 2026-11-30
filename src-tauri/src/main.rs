@@ -86,6 +86,9 @@ fn run_action(app: &AppHandle, action: &str) {
 }
 
 fn on_hotkey(app: &AppHandle, ev: HotkeyEvent) {
+    if !matches!(ev, HotkeyEvent::Key { .. }) {
+        log::info!("scorciatoie: {ev:?}");
+    }
     match &ev {
         HotkeyEvent::Pressed { action } => run_action(app, action),
         HotkeyEvent::Released { action } => {

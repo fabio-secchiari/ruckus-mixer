@@ -65,6 +65,8 @@ export const ui = $state({
   recording: null as string | null,
   /** Azione appena attivata da tastiera (per far lampeggiare la riga). */
   lastHit: { action: "", t: 0 },
+  /** Tasti premuti visti dall'hook globale (pannello «Tasti premuti ora»). */
+  keysDown: [] as string[],
   toast: "",
 });
 
@@ -141,5 +143,11 @@ export async function init() {
     if (payload.type === "pressed") ui.lastHit = { action: payload.action, t: performance.now() };
     if (payload.type === "recorded") onRecorded?.(payload.combo);
     if (payload.type === "record_cancelled") onRecorded?.(null);
+    if (payload.type === "key") {
+      const k = payload.code;
+      if (payload.down) {
+        if (!ui.keysDown.includes(k)) ui.keysDown = [...ui.keysDown, k];
+      } else ui.keysDown = ui.keysDown.filter((c) => c !== k);
+    }
   });
 }

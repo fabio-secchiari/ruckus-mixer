@@ -36,15 +36,21 @@ export async function startRecording(action: string) {
   if (ui.recording) await stopRecording();
   ui.recording = action;
   setRecordedHandler((combo) => finish(action, combo));
-  const global = await api.startRecording().catch(() => false);
-  if (global) return;
-  // Fallback: registra con gli eventi della finestra.
+  // Ascolta sia l'hook globale (funziona anche con un'altra finestra in primo piano)
+  // sia la tastiera della finestra: vince il primo che vede la combinazione.
   const down = new Set<string>();
   const kd = (e: KeyboardEvent) => {
     e.preventDefault();
-    if (e.code === "Escape" && down.size === 0) return finish(action, null);
+    e.stopPropagation();
+    if (e.code === "Escape" && down.size === 0) {
+      api.cancelRecording().catch(() => {});
+      return finish(action, null);
+    }
     down.add(e.code);
-    if (!isModifier(e.code)) finish(action, sortCombo([...down]));
+    if (!isModifier(e.code)) {
+      api.cancelRecording().catch(() => {});
+      finish(action, sortCombo([...down]));
+    }
   };
   const ku = (e: KeyboardEvent) => down.delete(e.code);
   window.addEventListener("keydown", kd, true);
@@ -53,6 +59,7 @@ export async function startRecording(action: string) {
     window.removeEventListener("keydown", kd, true);
     window.removeEventListener("keyup", ku, true);
   };
+  await api.startRecording().catch(() => false);
 }
 
 export async function stopRecording() {

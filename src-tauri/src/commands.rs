@@ -364,6 +364,7 @@ pub fn set_hotkey_options(app: AppHandle, state: State<'_, AppState>, options: H
 
 #[tauri::command]
 pub fn start_recording(state: State<'_, AppState>) -> bool {
+    log::info!("registrazione scorciatoia avviata");
     match state.hotkeys.get() {
         Some(h) if h.is_global() => {
             h.start_recording();
@@ -371,6 +372,13 @@ pub fn start_recording(state: State<'_, AppState>) -> bool {
         }
         // Senza hook globale (sviluppo su Linux) registra la UI con gli eventi del browser.
         _ => false,
+    }
+}
+
+#[tauri::command]
+pub fn set_key_monitor(state: State<'_, AppState>, on: bool) {
+    if let Some(h) = state.hotkeys.get() {
+        h.set_monitor(on);
     }
 }
 
@@ -522,6 +530,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         set_hotkey_options,
         start_recording,
         cancel_recording,
+        set_key_monitor,
         auto_assign,
         list_themes,
         import_theme,
