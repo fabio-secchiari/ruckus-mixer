@@ -5,6 +5,7 @@
   import { app, ui, toast, refreshApps } from "../lib/store.svelte";
 
   let adding = $state(false);
+  const nIn = $derived(app.settings!.audio.inputs.length);
 
   async function add(kind: "device" | "app" | "loopback") {
     adding = false;
@@ -20,15 +21,19 @@
   }
 </script>
 
-<div class="mixer">
-  <section class="panel bank" aria-label="Ingressi">
-    <div class="bank-head"><span class="label">Ingressi</span><span class="hint">Clic su un canale per aprire i suoi effetti</span></div>
-    <div class="strips">
+<section class="panel" aria-label="Mixer">
+  <div class="scroll">
+    <div class="board" style:grid-template-columns="repeat({nIn}, var(--strip-w)) var(--add-w) 1px repeat(2, var(--strip-w))">
+      <div class="sec" style:grid-column="1 / span {nIn + 1}"><span class="label">Ingressi</span></div>
+      <div class="divider" style:grid-column={nIn + 2}></div>
+      <div class="sec" style:grid-column="{nIn + 3} / span 2"><span class="label">Uscite</span></div>
+
       {#each app.settings!.audio.inputs as s (s.id)}
         <Strip strip={s} />
       {/each}
-      <div class="add">
+      <div class="add" style:grid-column={nIn + 1}>
         {#if adding}
+          <span class="label">Aggiungi</span>
           <button class="btn" onclick={() => add("device")}>Microfono</button>
           <button class="btn" onclick={() => add("app")}>Programma</button>
           <button class="btn" onclick={() => add("loopback")}>Audio di sistema</button>
@@ -37,29 +42,32 @@
           <button class="addstrip" onclick={() => (adding = true)}><b>+</b>Aggiungi ingresso<span class="dim">mic, programma o audio di sistema</span></button>
         {/if}
       </div>
-    </div>
-  </section>
-  <section class="panel bank" aria-label="Uscite">
-    <div class="bank-head"><span class="label">Uscite</span><span class="hint">Il mic virtuale va scelto come microfono in Discord e nei giochi</span></div>
-    <div class="strips">
       <Strip bus="monitor" />
       <Strip bus="virtual_mic" />
     </div>
-  </section>
-</div>
+  </div>
+</section>
 <Rack />
 
 <style>
-  .mixer { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; margin-bottom: 14px; }
-  .bank-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; }
-  .hint { font-size: 12px; color: var(--dim); text-align: right; }
-  .strips { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
-  .add { flex: 0 0 130px; display: grid; gap: 6px; align-content: center; }
+  .panel { margin-bottom: 14px; padding: 0; }
+  .scroll { overflow-x: auto; padding: 12px; }
+  .board {
+    --strip-w: 198px;
+    --add-w: 132px;
+    display: grid;
+    grid-template-rows: auto repeat(8, auto);
+    column-gap: 10px;
+    row-gap: 8px;
+    width: max-content;
+  }
+  .sec { grid-row: 1; padding: 0 2px 2px; }
+  .divider { grid-row: 1 / -1; background: var(--line); width: 1px; }
+  .add { grid-row: 2 / span 8; display: grid; gap: 6px; align-content: center; }
   .addstrip {
-    height: 100%; min-height: 200px; border: 1px dashed var(--line-2); border-radius: 8px; background: transparent; color: var(--muted);
+    height: 100%; border: 1px dashed var(--line-2); border-radius: var(--r-box); background: transparent; color: var(--muted);
     font-size: 12.5px; display: grid; place-content: center; gap: 4px; text-align: center; padding: 10px;
   }
   .addstrip b { font-size: 22px; font-weight: 400; }
   .addstrip:hover { color: var(--fg); border-color: var(--accent); }
-  @media (max-width: 1100px) { .mixer { grid-template-columns: minmax(0, 1fr); } }
 </style>

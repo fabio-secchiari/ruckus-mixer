@@ -137,7 +137,7 @@
   .actions, .rename { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12.5px; }
   .chain { display: flex; gap: 8px; align-items: stretch; overflow-x: auto; padding-bottom: 4px; }
   .arrow, .io { align-self: center; color: var(--dim); font-family: var(--f-mono); flex: none; }
-  .pedal { flex: 0 0 auto; min-width: 200px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; display: grid; grid-template-rows: auto 1fr auto; transition: opacity 0.15s; }
+  .pedal { flex: 0 0 auto; min-width: 200px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--r-box); display: grid; grid-template-rows: auto 1fr auto; transition: opacity 0.15s; }
   .pedal.off { opacity: 0.55; }
   .top { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
   .top b { font-family: var(--f-display); font-weight: 700; font-size: 13px; flex: 1; }
@@ -147,7 +147,7 @@
   .body { display: flex; gap: 14px; padding: 12px 12px 8px; align-items: flex-start; justify-content: center; flex-wrap: wrap; }
   .foot { padding: 0 12px 10px; font-size: 11.5px; color: var(--dim); line-height: 1.35; max-width: 260px; }
   .seg { display: grid; gap: 4px; min-width: 190px; }
-  .seg button { border: 1px solid var(--line); background: var(--well); border-radius: 5px; padding: 6px 9px; text-align: left; font-size: 12px; color: var(--muted); }
+  .seg button { border: 1px solid var(--line); background: var(--well); border-radius: var(--r-ctl); padding: 6px 9px; text-align: left; font-size: 12px; color: var(--muted); }
   .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--fg); background: var(--accent-soft); }
   .gatestate { display: grid; justify-items: center; gap: 4px; align-self: center; }
   .gatestate i { width: 12px; height: 12px; border-radius: 50%; background: var(--led-off); }

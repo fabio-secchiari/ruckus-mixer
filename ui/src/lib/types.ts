@@ -77,7 +77,7 @@ export interface Settings {
     press_again_stops: boolean;
   };
   hotkeys: { active: string; profiles: Profile[]; options: HotkeyOptions };
-  app: { close_to_tray: boolean };
+  app: { close_to_tray: boolean; theme: string };
 }
 
 export interface DeviceInfo {
@@ -144,4 +144,5 @@ export type HotkeyEvent =
   | { type: "pressed"; action: string }
   | { type: "released"; action: string }
   | { type: "recorded"; combo: string[] }
-  | { type: "record_cancelled" };
+  | { type: "record_cancelled" }
+  | { type: "key"; code: string; down: boolean };

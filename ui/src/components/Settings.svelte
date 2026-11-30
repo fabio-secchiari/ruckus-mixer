@@ -1,5 +1,6 @@
 <script lang="ts">
   import { openUrl } from "@tauri-apps/plugin-opener";
+  import Themes from "./Themes.svelte";
   import { api, errText } from "../lib/api";
   import { app, toast, refreshDevices } from "../lib/store.svelte";
   import type { BusId } from "../lib/types";
@@ -100,6 +101,7 @@
     <div class="opt"><div><b>Ruckus {app.version}</b><span class="sub">Software libero, licenza GPL-3.0</span></div>
       <button class="btn" onclick={() => openUrl(REPO)}>GitHub</button></div>
   </section>
+  <Themes />
 </div>
 
 <style>
@@ -109,7 +111,7 @@
   .audio .opt { grid-template-columns: minmax(170px, 1fr) minmax(0, 1.5fr); }
   .audio .opt > :last-child { justify-self: end; }
   .opt select { width: 100%; max-width: 340px; }
-  .problems { margin: 4px 0; padding: 8px 12px 8px 28px; background: rgba(255, 90, 76, 0.08); border: 1px solid rgba(255, 90, 76, 0.35); border-radius: 6px; font-size: 13px; }
+  .problems { margin: 4px 0; padding: 8px 12px 8px 28px; background: var(--hot-soft); border: 1px solid color-mix(in srgb, var(--hot) 35%, transparent); border-radius: var(--r-ctl); font-size: 13px; }
   .guide { margin: 4px 0 8px; padding: 10px 12px; border-left: 2px solid var(--accent); background: var(--well); border-radius: 0 6px 6px 0; font-size: 13px; }
   .guide p { margin: 4px 0; color: var(--muted); }
   .guide ol, .steps { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: 13px; color: var(--muted); }

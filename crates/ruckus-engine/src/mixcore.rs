@@ -245,14 +245,19 @@ impl MixCore {
                     }
                 }
                 Command::Play { voice, toggle } => {
-                    let playing = self.voices.iter_mut().filter(|v| v.key == voice.key && v.fade.is_none());
+                    // Ripremere un loop, o qualsiasi suono con `toggle`, lo ferma.
+                    // Altrimenti ogni pressione aggiunge una copia che si sovrappone alle altre (spam).
+                    let stops = toggle || voice.mode == crate::soundboard::PlayMode::Loop;
                     let mut found = false;
-                    for v in playing {
-                        found = true;
-                        v.stop();
+                    if stops {
+                        for v in self.voices.iter_mut().filter(|v| v.key == voice.key && v.fade.is_none()) {
+                            found = true;
+                            v.stop();
+                        }
                     }
-                    if !(found && (toggle || voice.mode == crate::soundboard::PlayMode::Loop)) {
+                    if !found {
                         if self.voices.len() == MAX_VOICES {
+                            // Pieno: lascia spazio togliendo la voce più vecchia.
                             self.voices.remove(0);
                         }
                         self.voices.push(voice);
@@ -413,6 +418,19 @@ mod tests {
         }
         let (vl, _) = core.bus(1, 512);
         assert!(vl.iter().all(|v| v.abs() < 1e-6));
+    }
+
+    #[test]
+    fn spam_overlaps_copies() {
+        let sb = StripRt::new(StripInput::Soundboard, Chain::new(&[]), 1.0, false, Routes { monitor: true, virtual_mic: false }, false);
+        let (mut core, mut tx) = core_with(vec![sb]);
+        let data = Arc::new(SoundData { l: vec![0.1; 48_000], r: vec![0.1; 48_000], lufs: None });
+        for _ in 0..3 {
+            tx.push(Command::Play { voice: Voice::new(5, data.clone(), 1.0, PlayMode::Once), toggle: false }).unwrap();
+        }
+        core.render(512);
+        let (l, _) = core.bus(0, 512);
+        assert!((l[100] - 0.3).abs() < 1e-3, "tre copie sovrapposte: {}", l[100]);
     }
 
     #[test]

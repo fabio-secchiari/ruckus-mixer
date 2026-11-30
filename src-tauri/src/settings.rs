@@ -84,11 +84,13 @@ impl HotkeySettings {
 pub struct AppSettings {
     /// La X della finestra la nasconde nella tray invece di chiudere.
     pub close_to_tray: bool,
+    /// Tema attivo: `builtin:<id>` oppure `file:<nome>.json` nella cartella dei temi.
+    pub theme: String,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { close_to_tray: true }
+        Self { close_to_tray: true, theme: "builtin:ruckus".into() }
     }
 }
 

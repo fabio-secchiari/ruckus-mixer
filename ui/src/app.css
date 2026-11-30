@@ -1,5 +1,6 @@
 /* Ruckus: un mixer, quindi un solo tema scuro. I colori sono tutti qui. */
 :root {
+  /* Colori base: un tema li può sostituire tutti (vedi lib/theme.ts e docs/TEMI.md). */
   --bg: #111318;
   --panel: #191c23;
   --panel-2: #20242d;
@@ -10,13 +11,26 @@
   --muted: #8d94a2;
   --dim: #5a6170;
   --accent: #f1a544;
-  --accent-soft: rgba(241, 165, 68, 0.14);
-  --accent-line: rgba(241, 165, 68, 0.45);
   --accent-ink: #1b1306;
   --ok: #58cf86;
   --warn: #efc243;
   --hot: #ff5a4c;
-  --led-off: #1d222b;
+  /* Derivati: si adattano da soli, ma un tema può fissarli. */
+  --led-off: color-mix(in srgb, var(--line) 65%, var(--well));
+  --cap-top: color-mix(in srgb, var(--line-2) 80%, var(--fg) 8%);
+  --cap-bottom: var(--panel-2);
+  --cap-border: color-mix(in srgb, var(--line-2) 80%, var(--fg) 15%);
+  --knob: var(--panel-2);
+  --knob-border: var(--line-2);
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --accent-line: color-mix(in srgb, var(--accent) 45%, transparent);
+  --hot-soft: color-mix(in srgb, var(--hot) 10%, transparent);
+  --shadow: rgba(0, 0, 0, 0.45);
+  /* Arrotondamenti */
+  --radius: 8px;
+  --r-panel: calc(var(--radius) + 2px);
+  --r-box: var(--radius);
+  --r-ctl: max(calc(var(--radius) - 3px), 0px);
   --f-display: "Archivo Variable", "Arial Narrow", system-ui, sans-serif;
   --f-body: "IBM Plex Sans", system-ui, "Segoe UI", sans-serif;
   --f-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Mono", Consolas, monospace;
@@ -43,7 +57,7 @@ button:disabled { cursor: default; opacity: 0.5; }
 [hidden] { display: none !important; }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 5px; border: 2px solid var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: var(--r-ctl); border: 2px solid var(--bg); }
 ::-webkit-scrollbar-track { background: transparent; }
 
 .label {
@@ -59,12 +73,12 @@ button:disabled { cursor: default; opacity: 0.5; }
 .dim { color: var(--dim); }
 .muted { color: var(--muted); }
 
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel); padding: 12px; min-width: 0; }
 
 .btn {
   border: 1px solid var(--line);
   background: var(--well);
-  border-radius: 5px;
+  border-radius: var(--r-ctl);
   padding: 6px 10px;
   font-family: var(--f-display);
   font-stretch: 112%;
@@ -86,7 +100,7 @@ button:disabled { cursor: default; opacity: 0.5; }
 select.field, input.field {
   background: var(--well);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-ctl);
   padding: 6px 9px;
   font-size: 13px;
   min-width: 0;
@@ -99,8 +113,8 @@ kbd {
   font-size: 11px;
   line-height: 1;
   padding: 3px 5px 4px;
-  border-radius: 4px;
-  background: #0f1217;
+  border-radius: var(--r-ctl);
+  background: var(--well);
   border: 1px solid var(--line-2);
   border-bottom-width: 2px;
   color: var(--fg);
@@ -110,7 +124,7 @@ kbd {
 .toggle {
   width: 34px;
   height: 20px;
-  border-radius: 10px;
+  border-radius: var(--r-panel);
   border: 1px solid var(--line-2);
   background: var(--well);
   position: relative;
@@ -128,11 +142,11 @@ kbd {
   background: var(--dim);
   transition: transform 0.15s, background 0.15s;
 }
-.toggle[aria-pressed="true"] { background: rgba(241, 165, 68, 0.3); border-color: rgba(241, 165, 68, 0.6); }
+.toggle[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 30%, transparent); border-color: var(--accent-line); }
 .toggle[aria-pressed="true"]::after { transform: translateX(14px); background: var(--accent); }
 
-.segsmall { display: inline-flex; background: var(--well); border: 1px solid var(--line); border-radius: 6px; padding: 2px; }
-.segsmall button { border: 0; background: transparent; padding: 4px 10px; border-radius: 4px; font-size: 12px; color: var(--muted); }
+.segsmall { display: inline-flex; background: var(--well); border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 2px; }
+.segsmall button { border: 0; background: transparent; padding: 4px 10px; border-radius: var(--r-ctl); font-size: 12px; color: var(--muted); }
 .segsmall button[aria-pressed="true"] { background: var(--panel-2); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line-2); }
 
 .opt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }

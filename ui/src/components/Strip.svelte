@@ -71,10 +71,12 @@
     : "Ingresso",
   );
   const note = $derived(
-    props.bus === "virtual_mic" ? "Discord, giochi e OBS lo vedono come «CABLE Output»."
+    props.bus === "virtual_mic" ? "In Discord e nei giochi: «CABLE Output»."
     : props.bus === "monitor" ? "Quello che senti tu."
     : props.strip?.source.type === "app" ? "Solo il suono di quel programma."
-    : "",
+    : props.strip?.source.type === "soundboard" ? "I tuoi suoni, a volume uniforme."
+    : props.strip?.source.type === "loopback" ? "Tutto quello che esce dal dispositivo."
+    : "Pulito da rumore e gate.",
   );
 </script>
 
@@ -85,9 +87,11 @@
   aria-label={data.name}
   onpointerdown={(e) => { if (!(e.target as HTMLElement).closest("select,button,.fader")) ui.selected = key; }}
 >
-  <div class="head">
+  <div class="title">
     <span class="label">{kindLabel}</span>
-    <h3>{data.name}</h3>
+    <h3 title={data.name}>{data.name}</h3>
+  </div>
+  <div class="source">
     {#if props.strip?.source.type === "soundboard"}
       <span class="src mono" title={app.library.root ?? ""}>{app.library.sounds.length} suoni</span>
     {:else if props.strip?.source.type === "app"}
@@ -105,8 +109,8 @@
         {#each list as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
       </select>
     {/if}
-    {#if note}<span class="note">{note}</span>{/if}
   </div>
+  <span class="note">{note}</span>
 
   <div class="fxchips">
     {#each data.chain as fx}
@@ -126,46 +130,55 @@
 
   <div class="readout"><span class="label">Volume</span><span class="mono">{fmtDb(data.gain_db)} dB</span></div>
 
-  {#if props.strip}
-    <div class="routes">
+  <div class="routes">
+    {#if props.strip}
       <button class="route" aria-pressed={props.strip.routes.monitor} onclick={() => toggleRoute("monitor")}><span>→ Cuffie</span><span class="sw"></span></button>
       <button class="route" aria-pressed={props.strip.routes.virtual_mic} onclick={() => toggleRoute("virtual_mic")}><span>→ Mic virtuale</span><span class="sw"></span></button>
-    </div>
-  {/if}
+    {:else}
+      <span class="final">{props.bus === "monitor" ? "Arriva alle tue cuffie" : "Arriva a Discord e ai giochi"}</span>
+    {/if}
+  </div>
   <button class="btn mute" aria-pressed={data.mute} onclick={setMute}>Mute</button>
 </div>
 
 <style>
+  /* Ogni canale occupa 8 righe della griglia del mixer (subgrid): così tutte le righe sono allineate tra i canali. */
   .strip {
-    flex: 1 0 168px; max-width: 230px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
-    padding: 10px; display: grid; gap: 10px; align-content: start; transition: border-color 0.15s;
+    grid-row: 2 / span 8; display: grid; grid-template-rows: subgrid; row-gap: 8px;
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--r-box);
+    padding: 10px; min-width: 0; transition: border-color 0.15s;
   }
   .strip.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
-  .head { display: grid; gap: 3px; min-width: 0; }
+  .title { display: grid; gap: 2px; min-width: 0; }
   h3 { margin: 0; font-family: var(--f-display); font-weight: 700; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .source { min-width: 0; }
   .dev, .src {
-    width: 100%; background: var(--well); border: 1px solid var(--line); border-radius: 5px; font-size: 11.5px;
-    color: var(--muted); padding: 4px 6px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;
+    display: block; width: 100%; height: 28px; background: var(--well); border: 1px solid var(--line); border-radius: var(--r-ctl); font-size: 11.5px;
+    color: var(--muted); padding: 4px 6px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; line-height: 18px;
   }
   .dev option { background: var(--panel); color: var(--fg); }
-  .note { font-size: 11px; color: var(--dim); line-height: 1.35; }
-  .fxchips { display: flex; flex-wrap: wrap; gap: 4px; min-height: 18px; }
+  .note {
+    font-size: 11px; color: var(--dim); line-height: 1.35; min-height: 2.7em;
+    display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .fxchips { display: flex; flex-wrap: nowrap; gap: 3px; overflow: hidden; }
   .fxchip {
-    display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: var(--well); border-radius: 4px;
-    padding: 2px 6px; font-family: var(--f-display); font-stretch: 112%; font-weight: 700; font-size: 9.5px; letter-spacing: 0.08em; color: var(--dim);
+    display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--well); border-radius: var(--r-ctl);
+    padding: 2px 4px; font-family: var(--f-display); font-stretch: 100%; font-weight: 700; font-size: 9.5px; letter-spacing: 0.04em; flex: none; color: var(--dim);
   }
   .fxchip i { width: 5px; height: 5px; border-radius: 50%; background: var(--led-off); }
   .fxchip.on { color: var(--fg); }
   .fxchip.on i { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
-  .channel { display: grid; grid-template-columns: auto auto 1fr; gap: 6px; height: 230px; background: var(--well); border-radius: 6px; padding: 10px 8px; }
+  .channel { display: grid; grid-template-columns: auto auto 1fr; gap: 6px; height: 230px; background: var(--well); border-radius: var(--r-ctl); padding: 10px 8px; }
   .scale { position: relative; width: 22px; font-family: var(--f-mono); font-size: 9px; color: var(--dim); }
   .scale span { position: absolute; right: 0; transform: translateY(50%); }
   .readout { display: flex; justify-content: space-between; align-items: baseline; }
   .readout .mono { font-size: 13px; }
-  .routes { display: grid; gap: 5px; }
+  .routes { display: grid; gap: 5px; align-content: start; }
+  .final { font-size: 11.5px; color: var(--dim); border: 1px dashed var(--line); border-radius: var(--r-ctl); padding: 6px 8px; text-align: center; }
   .route {
     display: flex; align-items: center; justify-content: space-between; gap: 6px; border: 1px solid var(--line); background: transparent;
-    border-radius: 5px; padding: 5px 8px; font-size: 12px; color: var(--muted); text-align: left;
+    border-radius: var(--r-ctl); padding: 5px 8px; font-size: 12px; color: var(--muted); text-align: left;
   }
   .route .sw { width: 24px; height: 13px; border-radius: 7px; background: var(--led-off); position: relative; flex: none; transition: background 0.15s; }
   .route .sw::after {
@@ -173,6 +186,6 @@
     transition: transform 0.15s, background 0.15s;
   }
   .route[aria-pressed="true"] { color: var(--fg); border-color: var(--accent-line); background: var(--accent-soft); }
-  .route[aria-pressed="true"] .sw { background: rgba(241, 165, 68, 0.35); }
+  .route[aria-pressed="true"] .sw { background: color-mix(in srgb, var(--accent) 35%, transparent); }
   .route[aria-pressed="true"] .sw::after { transform: translateX(11px); background: var(--accent); }
 </style>

@@ -1,0 +1,24 @@
+{
+  "name": "Tramonto",
+  "author": "esempio",
+  "description": "Viola scuro e corallo. Usa anche il campo css per arrotondare di più i pad.",
+  "scheme": "dark",
+  "colors": {
+    "bg": "#1a1220",
+    "panel": "#231829",
+    "panel2": "#2c1f33",
+    "well": "#120c16",
+    "line": "#3b2b44",
+    "line2": "#523d5e",
+    "fg": "#f3e9f5",
+    "muted": "#b59cbd",
+    "dim": "#7d6585",
+    "accent": "#ff8a5c",
+    "accentInk": "#200a02",
+    "ok": "#7ee0a1",
+    "warn": "#ffd166",
+    "hot": "#ff5d8f"
+  },
+  "radius": 12,
+  "css": ".pad { border-radius: 16px; }"
+}

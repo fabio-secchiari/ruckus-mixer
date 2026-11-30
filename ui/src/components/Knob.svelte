@@ -44,16 +44,16 @@
   }}
 >
   <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
-    <path d={arc(-135, 135)} fill="none" stroke="#2b303b" stroke-width="3.5" stroke-linecap="round" />
+    <path d={arc(-135, 135)} fill="none" style="stroke: var(--line)" stroke-width="3.5" stroke-linecap="round" />
     {#if Math.abs(span[1] - span[0]) > 0.5}
-      <path d={arc(span[0], span[1])} fill="none" stroke="#f1a544" stroke-width="3.5" stroke-linecap="round" />
+      <path d={arc(span[0], span[1])} fill="none" style="stroke: var(--accent)" stroke-width="3.5" stroke-linecap="round" />
     {/if}
-    <circle cx="24" cy="24" r="13" fill="#2a2f39" stroke="#454c5b" />
+    <circle cx="24" cy="24" r="13" style="fill: var(--knob); stroke: var(--knob-border)" />
     <line
       x1="24" y1="24"
       x2={24 + 10 * Math.cos(((angle - 90) * Math.PI) / 180)}
       y2={24 + 10 * Math.sin(((angle - 90) * Math.PI) / 180)}
-      stroke="#e5e7eb" stroke-width="2" stroke-linecap="round"
+      style="stroke: var(--fg)" stroke-width="2" stroke-linecap="round"
     />
   </svg>
   <span class="v mono">{text} {def.unit}</span>

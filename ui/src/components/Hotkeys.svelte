@@ -27,12 +27,15 @@
   let newName = $state("");
   let confirmDelete = $state(false);
 
-  // Tasti premuti ora (solo con la finestra in primo piano).
-  let down = $state<string[]>([]);
+  // Tasti premuti ora: dall'hook globale se c'è (anche con altre finestre in primo piano), altrimenti dalla finestra.
+  let localDown = $state<string[]>([]);
+  const down = $derived(app.hotkeysGlobal ? ui.keysDown : localDown);
   $effect(() => {
-    const kd = (e: KeyboardEvent) => { if (!down.includes(e.code)) down = [...down, e.code]; };
-    const ku = (e: KeyboardEvent) => (down = down.filter((c) => c !== e.code));
-    const blur = () => (down = []);
+    ui.keysDown = [];
+    api.setKeyMonitor(true).catch(() => {});
+    const kd = (e: KeyboardEvent) => { if (!localDown.includes(e.code)) localDown = [...localDown, e.code]; };
+    const ku = (e: KeyboardEvent) => (localDown = localDown.filter((c) => c !== e.code));
+    const blur = () => (localDown = []);
     window.addEventListener("keydown", kd);
     window.addEventListener("keyup", ku);
     window.addEventListener("blur", blur);
@@ -40,6 +43,7 @@
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keyup", ku);
       window.removeEventListener("blur", blur);
+      api.setKeyMonitor(false).catch(() => {});
       stopRecording();
     };
   });
@@ -170,23 +174,23 @@
   .keys { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; align-items: start; }
   .main { display: grid; gap: 12px; }
   .profiles { display: flex; flex-wrap: wrap; gap: 6px; }
-  .profile { border: 1px solid var(--line); background: var(--panel-2); border-radius: 6px; padding: 7px 12px; text-align: left; display: grid; gap: 1px; }
+  .profile { border: 1px solid var(--line); background: var(--panel-2); border-radius: var(--r-ctl); padding: 7px 12px; text-align: left; display: grid; gap: 1px; }
   .profile b { font-size: 13px; font-weight: 600; }
   .profile small { font-size: 11px; color: var(--dim); }
   .profile[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
   .profile-actions, .profile-actions form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12.5px; }
-  .tablewrap { overflow: auto; border: 1px solid var(--line); border-radius: 8px; max-height: calc(100vh - 260px); }
+  .tablewrap { overflow: auto; border: 1px solid var(--line); border-radius: var(--r-box); max-height: calc(100vh - 260px); }
   table { width: 100%; border-collapse: collapse; min-width: 520px; }
   th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
   th { position: sticky; top: 0; background: var(--panel-2); z-index: 1; font-family: var(--f-display); font-stretch: 112%; font-weight: 700; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
   tr:last-child td { border-bottom: 0; }
   tr.group td { background: var(--well); font-family: var(--f-display); font-stretch: 112%; font-weight: 700; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); padding: 6px 12px; }
   tr.hit td { animation: hit 0.7s; }
-  @keyframes hit { 0% { background: rgba(241, 165, 68, 0.28); } 100% { background: transparent; } }
+  @keyframes hit { 0% { background: color-mix(in srgb, var(--accent) 28%, transparent); } 100% { background: transparent; } }
   .act { font-weight: 500; }
   .sub { font-size: 11.5px; color: var(--dim); }
   .btns { text-align: right; white-space: nowrap; }
-  .rec { border: 1px solid var(--line); background: var(--well); border-radius: 5px; padding: 4px 10px; font-size: 12px; color: var(--muted); margin-left: 4px; }
+  .rec { border: 1px solid var(--line); background: var(--well); border-radius: var(--r-ctl); padding: 4px 10px; font-size: 12px; color: var(--muted); margin-left: 4px; }
   .rec:hover { color: var(--fg); border-color: var(--line-2); }
   .rec.on { border-color: var(--accent); color: var(--accent); }
   .rec-on { color: var(--accent); font-size: 12px; animation: pulse 1s infinite; }
@@ -195,7 +199,7 @@
   .card { display: grid; gap: 10px; }
   .card p { margin: 0; font-size: 12.5px; color: var(--muted); }
   .card p.warn { color: var(--warn); }
-  .pressed { min-height: 34px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 10px; background: var(--well); border: 1px solid var(--line); border-radius: 6px; }
+  .pressed { min-height: 34px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 10px; background: var(--well); border: 1px solid var(--line); border-radius: var(--r-ctl); }
   .plus { color: var(--dim); font-size: 11px; }
   @media (max-width: 1000px) { .keys { grid-template-columns: minmax(0, 1fr); } }
 </style>

@@ -52,7 +52,7 @@ const settings: Settings = {
     ],
     options: { enabled: true, swallow: true, mode: "chord", sequence_timeout_ms: 1500 },
   },
-  app: { close_to_tray: true },
+  app: { close_to_tray: true, theme: "builtin:ruckus" },
 };
 
 const files: [string, string, number][] = [
@@ -119,6 +119,8 @@ export function install() {
         }
         case "set_active_profile": settings.hotkeys.active = p.id; emit("settings", structuredClone(settings)); return;
         case "start_recording": return false;
+        case "list_themes": return [{ file: "tramonto.json", content: JSON.stringify({ name: "Tramonto", author: "esempio", description: "Tema d'esempio caricato da file.", scheme: "dark", colors: { bg: "#1a1220", panel: "#231829", panel2: "#2c1f33", well: "#120c16", line: "#3b2b44", line2: "#523d5e", fg: "#f3e9f5", muted: "#b59cbd", dim: "#7d6585", accent: "#ff8a5c", accentInk: "#200a02", ok: "#7ee0a1", warn: "#ffd166", hot: "#ff5d8f" } }) }];
+        case "set_theme": settings.app.theme = p.id; emit("settings", structuredClone(settings)); return;
         case "set_autostart": return p.enabled;
         default: return null;
       }
