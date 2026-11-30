@@ -430,6 +430,12 @@ fn build(cfg: &EngineConfig, shared: &Arc<Shared>) -> (Running, EngineStatus) {
     });
 
     // --- Uscite -----------------------------------------------------------
+    {
+        let list = crate::devices::list_devices();
+        let names = |v: &[crate::DeviceInfo]| v.iter().map(|d| d.name.as_str()).collect::<Vec<_>>().join(" | ");
+        log::info!("dispositivi di riproduzione: {}", names(&list.outputs));
+        log::info!("dispositivi di registrazione: {}", names(&list.inputs));
+    }
     let virt = find_virtual_mic(cfg.virtual_mic.device.as_deref());
     let mut mon = find_output(cfg.monitor.device.as_deref());
     if virt.is_none() {
