@@ -28,6 +28,7 @@ pub struct DriftResampler {
     target_fill: f64,
     avg_fill: f64,
     primed: bool,
+    adaptive: bool,
     underruns: u64,
 }
 
@@ -42,8 +43,14 @@ impl DriftResampler {
             target_fill: target_fill.max(32) as f64,
             avg_fill: target_fill as f64,
             primed: false,
+            adaptive: true,
             underruns: 0,
         }
+    }
+
+    /// Rapporto fisso, senza correzione della deriva: per quando chi riempie la coda è lo stesso thread che legge.
+    pub fn fixed(src_rate: u32, dst_rate: u32) -> Self {
+        Self { adaptive: false, primed: true, ..Self::new(src_rate, dst_rate, 32) }
     }
 
     pub fn underruns(&self) -> u64 {
@@ -66,6 +73,11 @@ impl DriftResampler {
     /// Riempie `l` e `r` leggendo da `src`. Se la sorgente si svuota, completa con silenzio e riparte quando è di nuovo piena.
     pub fn process<S: FrameSource>(&mut self, src: &mut S, l: &mut [f32], r: &mut [f32]) {
         let n = l.len().min(r.len());
+        if !self.adaptive {
+            self.primed = true;
+            self.render(src, &mut l[..n], &mut r[..n], self.base_ratio);
+            return;
+        }
         let fill = src.available() as f64;
 
         if !self.primed {
@@ -96,7 +108,11 @@ impl DriftResampler {
         let wanted = 1.0 + (err * 0.004).clamp(-0.005, 0.005);
         self.adjust += (wanted - self.adjust) * 0.1;
         let ratio = self.base_ratio * self.adjust;
+        self.render(src, &mut l[..n], &mut r[..n], ratio);
+    }
 
+    fn render<S: FrameSource>(&mut self, src: &mut S, l: &mut [f32], r: &mut [f32], ratio: f64) {
+        let n = l.len();
         for i in 0..n {
             let t = self.frac as f32;
             l[i] = hermite(&self.hist[0], t);
@@ -172,6 +188,20 @@ mod tests {
             }
         }
         assert!(rs.underruns() <= 1);
+    }
+
+    #[test]
+    fn fixed_ratio_consumes_exactly() {
+        // 48 kHz -> 44,1 kHz: per 441 frame d'uscita servono ~480 frame d'ingresso.
+        let mut q = Q((0..10_000).map(|i| [i as f32, i as f32]).collect());
+        let mut rs = DriftResampler::fixed(48_000, 44_100);
+        let (mut l, mut r) = (vec![0.0; 441], vec![0.0; 441]);
+        for _ in 0..10 {
+            rs.process(&mut q, &mut l, &mut r);
+        }
+        let used = 10_000 - q.0.len();
+        assert!((used as i64 - 4_800).abs() <= 4, "consumati {used}");
+        assert_eq!(rs.underruns(), 0);
     }
 
     #[test]

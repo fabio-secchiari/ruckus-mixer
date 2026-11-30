@@ -3,9 +3,6 @@
 use cpal::traits::{DeviceTrait, HostTrait};
 use serde::Serialize;
 
-/// Parte del nome con cui VB-CABLE compare tra i dispositivi di riproduzione.
-pub const VB_CABLE_OUTPUT_HINT: &str = "CABLE Input";
-
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct DeviceInfo {
     /// Identificatore stabile da salvare nelle impostazioni.
@@ -22,6 +19,12 @@ pub struct DeviceList {
     pub vb_cable: Option<DeviceInfo>,
 }
 
+/// Riconosce VB-CABLE (anche le varianti A/B) tra i dispositivi di riproduzione, senza confonderlo con Voicemeeter.
+pub fn is_vb_cable(name: &str) -> bool {
+    let n = name.to_lowercase();
+    n.contains("vb-audio virtual cable") || (n.contains("cable") && n.contains("input") && !n.contains("voicemeeter"))
+}
+
 fn info(d: &cpal::Device, default_id: &Option<String>) -> Option<DeviceInfo> {
     let id = d.id().ok()?.to_string();
     let name = d.description().map(|x| x.name().to_string()).unwrap_or_else(|_| id.clone());
@@ -34,7 +37,7 @@ pub fn list_devices() -> DeviceList {
     let def_out = host.default_output_device().and_then(|d| d.id().ok()).map(|i| i.to_string());
     let inputs: Vec<_> = host.input_devices().map(|it| it.filter_map(|d| info(&d, &def_in)).collect()).unwrap_or_default();
     let outputs: Vec<_> = host.output_devices().map(|it| it.filter_map(|d| info(&d, &def_out)).collect()).unwrap_or_default();
-    let vb_cable = outputs.iter().find(|d| d.name.contains(VB_CABLE_OUTPUT_HINT)).cloned();
+    let vb_cable = outputs.iter().find(|d| is_vb_cable(&d.name)).cloned();
     DeviceList { inputs, outputs, vb_cable }
 }
 
@@ -74,7 +77,7 @@ pub(crate) fn find_virtual_mic(id: Option<&str>) -> Option<cpal::Device> {
         return find_output(Some(id));
     }
     let host = cpal::default_host();
-    host.output_devices().ok()?.find(|d| d.description().map(|x| x.name().contains(VB_CABLE_OUTPUT_HINT)).unwrap_or(false))
+    host.output_devices().ok()?.find(|d| d.description().map(|x| is_vb_cable(x.name())).unwrap_or(false))
 }
 
 pub(crate) fn device_name(d: &cpal::Device) -> String {
@@ -85,5 +88,19 @@ pub(crate) fn same_device(a: &cpal::Device, b: &cpal::Device) -> bool {
     match (a.id(), b.id()) {
         (Ok(x), Ok(y)) => x == y,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_vb_cable;
+
+    #[test]
+    fn vb_cable_names() {
+        assert!(is_vb_cable("CABLE Input (VB-Audio Virtual Cable)"));
+        assert!(is_vb_cable("CABLE-A Input (VB-Audio Cable A)"));
+        assert!(!is_vb_cable("VoiceMeeter Aux Input (VB-Audio VoiceMeeter AUX VAIO)"));
+        assert!(!is_vb_cable("VoiceMeeter Input (VB-Audio VoiceMeeter VAIO)"));
+        assert!(!is_vb_cable("Altoparlanti (Logitech G432 Gaming Headset)"));
     }
 }
