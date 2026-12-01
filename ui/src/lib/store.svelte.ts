@@ -84,6 +84,17 @@ export function busKey(bus: BusId): Selection {
   return "bus:" + bus;
 }
 
+/** Toglie un ingresso dal mixer e seleziona il primo rimasto. */
+export async function removeInput(id: string) {
+  try {
+    await api.removeInput(id);
+    app.settings!.audio.inputs = app.settings!.audio.inputs.filter((s) => s.id !== id);
+    if (ui.selected === id) ui.selected = app.settings!.audio.inputs[0]?.id ?? "bus:virtual_mic";
+  } catch (e) {
+    toast(String(e));
+  }
+}
+
 export async function refreshApps() {
   try {
     app.apps = await api.apps();

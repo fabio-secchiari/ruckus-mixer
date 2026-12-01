@@ -1,17 +1,20 @@
 <script lang="ts">
   import Fader from "./Fader.svelte";
   import Meter from "./Meter.svelte";
+  import RouteSend from "./RouteSend.svelte";
   import { pos } from "./scale";
   import { FX, fmtDb } from "../lib/fx";
   import { autoLabel, micShort, systemDefault } from "../lib/platform";
   import { api, throttle, errText } from "../lib/api";
-  import { app, meters, ui, toast, refreshApps, busKey } from "../lib/store.svelte";
-  import type { BusId, InputStrip, OutputBus, Routes } from "../lib/types";
+  import { app, meters, ui, toast, refreshApps, busKey, removeInput } from "../lib/store.svelte";
+  import type { BusId, InputStrip, OutputBus } from "../lib/types";
 
   type Props = { strip: InputStrip; bus?: undefined } | { bus: BusId; strip?: undefined };
   let props: Props = $props();
 
   const isIn = $derived(!!props.strip);
+  const removable = $derived(!!props.strip && props.strip.source.type !== "soundboard");
+  let confirmRemove = $state(false);
   const data: InputStrip | OutputBus = $derived(props.strip ?? app.settings!.audio[props.bus!]);
   const key = $derived(props.strip ? props.strip.id : busKey(props.bus!));
   const level = $derived(
@@ -28,11 +31,6 @@
   function setMute() {
     data.mute = !data.mute;
     (props.strip ? api.setStripMute(props.strip.id, data.mute) : api.setBusMute(props.bus!, data.mute)).catch((e) => toast(errText(e)));
-  }
-  function toggleRoute(k: keyof Routes) {
-    const s = props.strip!;
-    s.routes[k] = !s.routes[k];
-    api.setStripRoutes(s.id, { ...s.routes });
   }
 
   // --- sorgente -----------------------------------------------------------
@@ -91,6 +89,17 @@
   <div class="title">
     <span class="label">{kindLabel}</span>
     <h3 title={data.name}>{data.name}</h3>
+    {#if removable}
+      {#if confirmRemove}
+        <div class="confirm" role="alertdialog" aria-label="Conferma rimozione">
+          <span>Togliere «{data.name}»?</span>
+          <button class="btn small mute" aria-pressed="true" onclick={() => removeInput(props.strip!.id)}>Togli</button>
+          <button class="btn small" onclick={() => (confirmRemove = false)}>No</button>
+        </div>
+      {:else}
+        <button class="x" title="Togli questo ingresso" aria-label="Togli l'ingresso {data.name}" onclick={() => (confirmRemove = true)}>×</button>
+      {/if}
+    {/if}
   </div>
   <div class="source">
     {#if props.strip?.source.type === "soundboard"}
@@ -133,8 +142,8 @@
 
   <div class="routes">
     {#if props.strip}
-      <button class="route" aria-pressed={props.strip.routes.monitor} onclick={() => toggleRoute("monitor")}><span>→ Cuffie</span><span class="sw"></span></button>
-      <button class="route" aria-pressed={props.strip.routes.virtual_mic} onclick={() => toggleRoute("virtual_mic")}><span>→ Mic virtuale</span><span class="sw"></span></button>
+      <RouteSend strip={props.strip} bus="monitor" />
+      <RouteSend strip={props.strip} bus="virtual_mic" />
     {:else}
       <span class="final">{props.bus === "monitor" ? "Arriva alle tue cuffie" : "Arriva a Discord e ai giochi"}</span>
     {/if}
@@ -150,8 +159,18 @@
     padding: 10px; min-width: 0; transition: border-color 0.15s;
   }
   .strip.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
-  .title { display: grid; gap: 2px; min-width: 0; }
-  h3 { margin: 0; font-family: var(--f-display); font-weight: 700; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .title { display: grid; gap: 2px; min-width: 0; position: relative; }
+  .x {
+    position: absolute; top: -4px; right: -4px; width: 22px; height: 22px; border: 1px solid transparent; border-radius: var(--r-ctl);
+    background: transparent; color: var(--dim); font-size: 16px; line-height: 1; padding: 0;
+  }
+  .x:hover { color: var(--hot); border-color: color-mix(in srgb, var(--hot) 40%, transparent); background: var(--hot-soft); }
+  .confirm {
+    position: absolute; inset: -4px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px;
+    background: var(--panel-2); border: 1px solid color-mix(in srgb, var(--hot) 45%, transparent); border-radius: var(--r-ctl); font-size: 11.5px;
+  }
+  .confirm span { flex: 1 0 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  h3 { margin: 0; padding-right: 20px; font-family: var(--f-display); font-weight: 700; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .source { min-width: 0; }
   .dev, .src {
     display: block; width: 100%; height: 28px; background: var(--well); border: 1px solid var(--line); border-radius: var(--r-ctl); font-size: 11.5px;
@@ -175,18 +194,6 @@
   .scale span { position: absolute; right: 0; transform: translateY(50%); }
   .readout { display: flex; justify-content: space-between; align-items: baseline; }
   .readout .mono { font-size: 13px; }
-  .routes { display: grid; gap: 5px; align-content: start; }
+  .routes { display: grid; gap: 6px; align-content: start; }
   .final { font-size: 11.5px; color: var(--dim); border: 1px dashed var(--line); border-radius: var(--r-ctl); padding: 6px 8px; text-align: center; }
-  .route {
-    display: flex; align-items: center; justify-content: space-between; gap: 6px; border: 1px solid var(--line); background: transparent;
-    border-radius: var(--r-ctl); padding: 5px 8px; font-size: 12px; color: var(--muted); text-align: left;
-  }
-  .route .sw { width: 24px; height: 13px; border-radius: 7px; background: var(--led-off); position: relative; flex: none; transition: background 0.15s; }
-  .route .sw::after {
-    content: ""; position: absolute; top: 2px; left: 2px; width: 9px; height: 9px; border-radius: 50%; background: var(--dim);
-    transition: transform 0.15s, background 0.15s;
-  }
-  .route[aria-pressed="true"] { color: var(--fg); border-color: var(--accent-line); background: var(--accent-soft); }
-  .route[aria-pressed="true"] .sw { background: color-mix(in srgb, var(--accent) 35%, transparent); }
-  .route[aria-pressed="true"] .sw::after { transform: translateX(11px); background: var(--accent); }
 </style>

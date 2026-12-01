@@ -26,6 +26,23 @@ pub struct Routes {
     pub virtual_mic: bool,
 }
 
+/// Quanto di un canale arriva a ciascuna uscita (in dB, 0 = tutto). Es. la soundboard più bassa in cuffia.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct Sends {
+    pub monitor_db: f32,
+    pub virtual_mic_db: f32,
+}
+
+impl Sends {
+    pub fn get(&self, bus: BusId) -> f32 {
+        match bus {
+            BusId::Monitor => self.monitor_db,
+            BusId::VirtualMic => self.virtual_mic_db,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct InputStrip {
     pub id: String,
@@ -37,6 +54,9 @@ pub struct InputStrip {
     #[serde(default)]
     pub voice: bool,
     pub routes: Routes,
+    /// Livello verso ciascuna uscita. Assente nei file vecchi: 0 dB.
+    #[serde(default)]
+    pub sends: Sends,
     pub chain: Vec<FxSlot>,
 }
 
@@ -117,6 +137,7 @@ impl Default for EngineConfig {
                     mute: false,
                     voice: true,
                     routes: Routes { monitor: false, virtual_mic: true },
+                    sends: Sends::default(),
                     chain: vec![
                         FxSlot::new(true, FxParams::Denoise { mode: DenoiseMode::Light }),
                         FxSlot::new(true, FxParams::Gate { threshold_db: -42.0, release_ms: 120.0 }),
@@ -132,6 +153,7 @@ impl Default for EngineConfig {
                     mute: false,
                     voice: false,
                     routes: Routes { monitor: false, virtual_mic: true },
+                    sends: Sends::default(),
                     chain: vec![FxSlot::new(false, FxParams::Ducking { depth_db: -12.0 }), eq_flat()],
                 },
                 InputStrip {
@@ -142,6 +164,7 @@ impl Default for EngineConfig {
                     mute: false,
                     voice: false,
                     routes: Routes { monitor: true, virtual_mic: true },
+                    sends: Sends::default(),
                     chain: vec![FxSlot::new(true, FxParams::Normalize { target_lufs: -16.0 }), eq_flat()],
                 },
             ],

@@ -84,6 +84,12 @@ pub fn set_strip_routes(state: State<'_, AppState>, id: String, routes: Routes) 
 }
 
 #[tauri::command]
+pub fn set_strip_send(state: State<'_, AppState>, id: String, bus: BusId, db: f32) {
+    state.engine.set_strip_send(&id, bus, db);
+    state.mark_dirty();
+}
+
+#[tauri::command]
 pub fn set_strip_fx(state: State<'_, AppState>, id: String, slot: usize, fx: FxSlot) -> R<()> {
     if !state.engine.set_strip_fx(&id, slot, fx) {
         return Err("effetto non trovato".into());
@@ -162,6 +168,7 @@ pub fn add_input(state: State<'_, AppState>, kind: String) -> R<String> {
         mute: false,
         voice,
         routes: Routes { monitor: false, virtual_mic: true },
+        sends: Default::default(),
         chain,
     };
     // I nuovi canali vanno prima della soundboard, che resta sempre in fondo.
@@ -511,6 +518,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         set_strip_gain,
         set_strip_mute,
         set_strip_routes,
+        set_strip_send,
         set_strip_fx,
         set_strip_source,
         rename_strip,

@@ -12,6 +12,7 @@ export const api = {
   setStripMute: (id: string, mute: boolean) => invoke<void>("set_strip_mute", { id, mute }),
   setStripRoutes: (id: string, routes: Routes) => invoke<void>("set_strip_routes", { id, routes }),
   setStripFx: (id: string, slot: number, fx: FxSlot) => invoke<void>("set_strip_fx", { id, slot, fx }),
+  setStripSend: (id: string, bus: BusId, db: number) => invoke<void>("set_strip_send", { id, bus, db }),
   setStripSource: (id: string, source: InputSource) => invoke<void>("set_strip_source", { id, source }),
   renameStrip: (id: string, name: string) => invoke<void>("rename_strip", { id, name }),
   addInput: (kind: "device" | "app" | "loopback") => invoke<string>("add_input", { kind }),
