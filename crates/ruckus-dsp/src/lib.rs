@@ -11,7 +11,7 @@ pub mod util;
 pub mod voice;
 
 pub use fx::{Chain, DenoiseMode, FxKind, FxParams, FxSlot, Sidechain};
-pub use voice::VoicePreset;
+pub use voice::{VoiceColor, VoicePreset, VoiceSettings, VoiceSpace, VoiceTone, VoiceVocoder};
 
 /// Frequenza di lavoro interna del motore.
 pub const SAMPLE_RATE: u32 = 48_000;

@@ -15,7 +15,7 @@ const settings: Settings = {
         chain: [
           { on: true, kind: "denoise", mode: "light" },
           { on: true, kind: "gate", threshold_db: -42, release_ms: 120 },
-          { on: false, kind: "voice", preset: "tetris", mix: 100, pitch: 0 },
+          { on: true, kind: "voice", tone: "autotune", vocoder: "nessuno", color: "nessuno", space: "eco", mix: 100, pitch: 0 },
           { on: false, kind: "eq", low_db: -2, mid_db: 0, high_db: 2 },
           { on: true, kind: "compressor", amount: 35 },
         ],
@@ -23,7 +23,7 @@ const settings: Settings = {
       {
         id: "app", name: "Brave", source: { type: "app", exe: "brave.exe" }, gain_db: -8, mute: false, voice: false,
         routes: { monitor: false, virtual_mic: true }, sends: { monitor_db: 0, virtual_mic_db: 0 },
-        chain: [{ on: true, kind: "ducking", depth_db: -12 }, { ...eqFlat }],
+        chain: [{ on: false, kind: "voice", tone: "normale", vocoder: "nessuno", color: "nessuno", space: "nessuno", mix: 100, pitch: 0 }, { on: true, kind: "ducking", depth_db: -12 }, { ...eqFlat }],
       },
       {
         id: "soundboard", name: "Soundboard", source: { type: "soundboard" }, gain_db: -3, mute: false, voice: false,

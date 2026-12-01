@@ -9,7 +9,7 @@ mod themes;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use ruckus_engine::{FxKind, FxParams, FxSlot, MeterSnapshot, VoicePreset};
+use ruckus_engine::{FxKind, FxParams, FxSlot, MeterSnapshot, VoiceColor, VoicePreset, VoiceSpace, VoiceTone, VoiceVocoder};
 use ruckus_hotkeys::{HotkeyEvent, Hotkeys};
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -69,20 +69,54 @@ fn next_profile(app: &AppHandle) {
     let _ = app.emit("settings", state.full_settings());
 }
 
-/// Accende un preset della voce sui canali microfono (o la spegne con `None`).
-/// Ripremere il preset già acceso lo spegne.
-fn set_voice(app: &AppHandle, preset: Option<VoicePreset>) {
+/// Scorciatoie della voce. `action` è `off` oppure `<gruppo>:<valore>` (es. `tone:autotune`,
+/// `vocoder:tetris`, `color:radio`, `space:eco`). Ripremere un effetto già acceso lo toglie.
+/// Vale per i canali microfono.
+fn voice_action(app: &AppHandle, action: &str) {
+    fn parse<T: serde::de::DeserializeOwned>(v: &str) -> Option<T> {
+        serde_json::from_value(serde_json::Value::String(v.into())).ok()
+    }
     let state = app.state::<AppState>();
     let cfg = state.engine.config();
     for s in cfg.inputs.iter().filter(|s| s.voice) {
         let Some((i, slot)) = s.chain.iter().enumerate().find(|(_, f)| f.params.kind() == FxKind::Voice) else { continue };
-        let FxParams::Voice { preset: cur, mix, pitch } = slot.params else { continue };
-        let (on, p) = match preset {
-            None => (false, cur),
-            Some(p) if p == cur && slot.on => (false, cur),
-            Some(p) => (true, p),
-        };
-        state.engine.set_strip_fx(&s.id, i, FxSlot::new(on, FxParams::Voice { preset: p, mix, pitch }));
+        let FxParams::Voice { mut tone, mut vocoder, mut color, mut space, mix, pitch, .. } = slot.params else { continue };
+        let on = slot.on;
+        match action.split_once(':') {
+            None if action == "off" => {
+                (tone, vocoder, color, space) = Default::default();
+            }
+            Some(("tone", v)) => {
+                if let Some(t) = parse::<VoiceTone>(v) {
+                    tone = if on && tone == t { VoiceTone::Normale } else { t };
+                }
+            }
+            Some(("vocoder", v)) => {
+                if let Some(t) = parse::<VoiceVocoder>(v) {
+                    vocoder = if on && vocoder == t { VoiceVocoder::Nessuno } else { t };
+                }
+            }
+            Some(("color", v)) => {
+                if let Some(t) = parse::<VoiceColor>(v) {
+                    color = if on && color == t { VoiceColor::Nessuno } else { t };
+                }
+            }
+            Some(("space", v)) => {
+                if let Some(t) = parse::<VoiceSpace>(v) {
+                    space = if on && space == t { VoiceSpace::Nessuno } else { t };
+                }
+            }
+            _ => {
+                // Scorciatoie salvate con la prima versione (un preset solo).
+                if let Some(p) = parse::<VoicePreset>(action) {
+                    let v = p.to_settings();
+                    (tone, vocoder, color, space) = (v.tone, v.vocoder, v.color, v.space);
+                }
+            }
+        }
+        let any = tone != VoiceTone::Normale || vocoder != VoiceVocoder::Nessuno || color != VoiceColor::Nessuno || space != VoiceSpace::Nessuno;
+        let params = FxParams::Voice { tone, vocoder, color, space, mix, pitch, preset: None };
+        state.engine.set_strip_fx(&s.id, i, FxSlot::new(any, params));
     }
     state.mark_dirty();
     let _ = app.emit("settings", state.full_settings());
@@ -96,14 +130,11 @@ fn run_action(app: &AppHandle, action: &str) {
         "toggle_compact" => toggle_compact(app),
         "next_profile" => next_profile(app),
         "show_window" => show_main(app),
-        "voice:off" => set_voice(app, None),
         a => {
             if let Some(id) = a.strip_prefix("sound:") {
                 state.play(id);
-            } else if let Some(name) = a.strip_prefix("voice:") {
-                if let Ok(p) = serde_json::from_value::<VoicePreset>(serde_json::Value::String(name.into())) {
-                    set_voice(app, Some(p));
-                }
+            } else if let Some(rest) = a.strip_prefix("voice:") {
+                voice_action(app, rest);
             }
         }
     }

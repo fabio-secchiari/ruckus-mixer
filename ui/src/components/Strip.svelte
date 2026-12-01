@@ -189,7 +189,7 @@
   .fxchip i { width: 5px; height: 5px; border-radius: 50%; background: var(--led-off); }
   .fxchip.on { color: var(--fg); }
   .fxchip.on i { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
-  .channel { display: grid; grid-template-columns: auto auto 1fr; gap: 6px; height: 230px; background: var(--well); border-radius: var(--r-ctl); padding: 10px 8px; }
+  .channel { display: grid; grid-template-columns: auto auto 1fr; gap: 6px; height: 190px; background: var(--well); border-radius: var(--r-ctl); padding: 10px 8px; }
   .scale { position: relative; width: 22px; font-family: var(--f-mono); font-size: 9px; color: var(--dim); }
   .scale span { position: absolute; right: 0; transform: translateY(50%); }
   .readout { display: flex; justify-content: space-between; align-items: baseline; }

@@ -1,4 +1,4 @@
-import type { FxKind, FxSlot, VoicePreset } from "./types";
+import type { FxKind, FxSlot } from "./types";
 
 export interface KnobDef {
   type: "knob";
@@ -15,51 +15,77 @@ export interface SegDef {
   key: string;
   options: [string, string][];
 }
-/** Come `seg`, ma a griglia: per liste lunghe (i preset della voce). */
-export interface GridDef {
-  type: "grid";
-  key: string;
-  options: [string, string][];
-}
-export type ControlDef = KnobDef | SegDef | GridDef;
-
-export const VOICE_PRESETS: [VoicePreset, string][] = [
-  ["autotune", "Autotune"],
-  ["femminile", "Femminile"],
-  ["maschile", "Maschile"],
-  ["scoiattolo", "Scoiattolo"],
-  ["demone", "Demone"],
-  ["robot", "Robot"],
-  ["alieno", "Alieno"],
-  ["radio", "Radio"],
-  ["caverna", "Caverna"],
-  ["eco", "Eco"],
-  ["tetris", "Tetris"],
-  ["gangster", "Coro gangster"],
-  ["personalizzato", "Solo tono"],
-];
-
-const VOICE_NOTES: Record<VoicePreset, string> = {
-  femminile: "Tono più acuto e voce più chiara.",
-  maschile: "Tono più grave e voce più piena.",
-  scoiattolo: "Molto acuta, da cartone animato.",
-  demone: "Molto grave, con un po' di riverbero.",
-  robot: "Vocoder su una nota fissa.",
-  alieno: "Tono alzato e modulazione metallica.",
-  radio: "Banda stretta e un po' di distorsione, come una ricetrasmittente.",
-  caverna: "Eco lunga e riverbero.",
-  eco: "Ripetizioni a 380 ms.",
-  tetris: "Vocoder sulla melodia di Tetris (Korobeiniki): parla e la canti. La melodia va avanti mentre parli.",
-  gangster: "Vocoder su un coro di accordi minori, stile «gangster».",
-  personalizzato: "Solo cambio di tono: usa la manopola Tono.",
-  autotune: "Autotune esagerato: ogni sillaba salta sulla nota più vicina, con una seconda voce sopra. Parli e sembra che canti.",
-};
+export type ControlDef = KnobDef | SegDef;
 
 export interface FxDef {
   name: string;
   short: string;
   controls: ControlDef[];
   foot: (s: FxSlot) => string;
+}
+
+/** I quattro gruppi della voce: in ogni gruppo un effetto alla volta, i gruppi si combinano. */
+export type VoiceGroup = "tone" | "vocoder" | "color" | "space";
+export interface VoiceOption {
+  id: string;
+  label: string;
+  note: string;
+}
+export const VOICE_GROUPS: { key: VoiceGroup; label: string; none: string; options: VoiceOption[] }[] = [
+  {
+    key: "tone",
+    label: "Tono",
+    none: "normale",
+    options: [
+      { id: "normale", label: "Normale", note: "La tua voce" },
+      { id: "autotune", label: "Autotune", note: "Parli e sembra che canti" },
+      { id: "maschile", label: "Grave", note: "Più profonda e piena" },
+      { id: "demone", label: "Demone", note: "Molto grave" },
+      { id: "personalizzato", label: "Solo tono", note: "Usa la manopola Tono" },
+    ],
+  },
+  {
+    key: "vocoder",
+    label: "Vocoder",
+    none: "nessuno",
+    options: [
+      { id: "nessuno", label: "Nessuno", note: "" },
+      { id: "robot", label: "Robot", note: "Una nota fissa" },
+      { id: "tetris", label: "Tetris", note: "Canti Korobeiniki parlando" },
+      { id: "gangster", label: "Coro gangster", note: "Do minore, basso che scende, 80 BPM" },
+    ],
+  },
+  {
+    key: "color",
+    label: "Colore",
+    none: "nessuno",
+    options: [
+      { id: "nessuno", label: "Nessuno", note: "" },
+      { id: "radio", label: "Radio", note: "Ricetrasmittente" },
+      { id: "alieno", label: "Alieno", note: "Metallica" },
+    ],
+  },
+  {
+    key: "space",
+    label: "Spazio",
+    none: "nessuno",
+    options: [
+      { id: "nessuno", label: "Nessuno", note: "" },
+      { id: "eco", label: "Eco", note: "Ripetizioni a 380 ms" },
+      { id: "caverna", label: "Caverna", note: "Eco lunga e riverbero" },
+    ],
+  },
+];
+
+/** Descrizione breve degli effetti voce accesi, es. «Autotune + Eco». */
+export function voiceSummary(s: FxSlot): string {
+  if (s.kind !== "voice") return "";
+  const parts: string[] = [];
+  for (const g of VOICE_GROUPS) {
+    const v = (s as unknown as Record<string, string>)[g.key];
+    if (v && v !== g.none) parts.push(g.options.find((o) => o.id === v)?.label ?? v);
+  }
+  return parts.length ? parts.join(" + ") : "Nessun effetto";
 }
 
 export const FX: Record<FxKind, FxDef> = {
@@ -112,12 +138,8 @@ export const FX: Record<FxKind, FxDef> = {
   voice: {
     name: "Voce",
     short: "VOCE",
-    controls: [
-      { type: "grid", key: "preset", options: VOICE_PRESETS },
-      { type: "knob", key: "mix", label: "Mix", min: 0, max: 100, step: 1, unit: "%", def: 100 },
-      { type: "knob", key: "pitch", label: "Tono", min: -12, max: 12, step: 0.5, unit: "st", def: 0 },
-    ],
-    foot: (s) => (s.kind === "voice" ? VOICE_NOTES[s.preset] + (s.preset === "personalizzato" ? "" : " La manopola Tono vale solo per «Solo tono».") : ""),
+    controls: [{ type: "knob", key: "mix", label: "Mix", min: 0, max: 100, step: 1, unit: "%", def: 100 }],
+    foot: () => "Si sceglie e si combina nella scheda Voce.",
   },
   limiter: {
     name: "Limiter",

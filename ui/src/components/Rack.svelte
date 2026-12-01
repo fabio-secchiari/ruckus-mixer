@@ -1,6 +1,6 @@
 <script lang="ts">
   import Knob from "./Knob.svelte";
-  import { FX, type KnobDef } from "../lib/fx";
+  import { FX, voiceSummary, type KnobDef } from "../lib/fx";
   import { api, throttle, errText } from "../lib/api";
   import { app, meters, ui, toast, removeInput } from "../lib/store.svelte";
   import type { BusId, FxSlot } from "../lib/types";
@@ -101,13 +101,6 @@
             {#each d.controls as c}
               {#if c.type === "knob"}
                 <Knob def={c as KnobDef} value={valueOf(fx, c.key)} onchange={(v) => update(i, { [c.key]: v })} />
-              {:else if c.type === "grid"}
-                <!-- Scegliere un preset accende anche l'effetto. -->
-                <div class="grid" role="group" aria-label={d.name}>
-                  {#each c.options as [val, lab]}
-                    <button aria-pressed={(fx as unknown as Record<string, string>)[c.key] === val} onclick={() => update(i, { [c.key]: val, on: true })}>{lab}</button>
-                  {/each}
-                </div>
               {:else}
                 <div class="seg">
                   {#each c.options as [val, lab]}
@@ -116,6 +109,12 @@
                 </div>
               {/if}
             {/each}
+            {#if fx.kind === "voice"}
+              <div class="voicesum">
+                <b>{fx.on ? voiceSummary(fx) : "Spenta"}</b>
+                <button class="btn small accent" onclick={() => (ui.view = "voice")}>Apri Voce</button>
+              </div>
+            {/if}
             {#if fx.kind === "gate" && fx.on}
               <div class="gatestate" class:open={gateOpen === true}><i></i><span class="label">{gateOpen ? "Aperto" : "Chiuso"}</span></div>
             {/if}
@@ -146,10 +145,8 @@
   .body { display: flex; gap: 14px; padding: 12px 12px 8px; align-items: flex-start; justify-content: center; flex-wrap: wrap; }
   .foot { padding: 0 12px 10px; font-size: 11.5px; color: var(--dim); line-height: 1.35; max-width: 260px; }
   .seg { display: grid; gap: 4px; min-width: 190px; }
-  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 100%; min-width: 300px; }
-  .grid button { border: 1px solid var(--line); background: var(--well); border-radius: var(--r-ctl); padding: 6px 4px; font-size: 12px; color: var(--muted); }
-  .grid button:hover { color: var(--fg); border-color: var(--line-2); }
-  .grid button[aria-pressed="true"] { border-color: var(--accent); color: var(--fg); background: var(--accent-soft); }
+  .voicesum { display: grid; gap: 8px; justify-items: start; align-self: center; max-width: 180px; }
+  .voicesum b { font-size: 13px; }
   .seg button { border: 1px solid var(--line); background: var(--well); border-radius: var(--r-ctl); padding: 6px 9px; text-align: left; font-size: 12px; color: var(--muted); }
   .seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--fg); background: var(--accent-soft); }
   .gatestate { display: grid; justify-items: center; gap: 4px; align-self: center; }

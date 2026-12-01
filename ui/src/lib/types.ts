@@ -10,11 +10,12 @@ export type FxParams =
   | { kind: "ducking"; depth_db: number }
   | { kind: "normalize"; target_lufs: number }
   | { kind: "limiter"; ceiling_db: number }
-  | { kind: "voice"; preset: VoicePreset; mix: number; pitch: number };
+  | { kind: "voice"; tone: VoiceTone; vocoder: VoiceVocoder; color: VoiceColor; space: VoiceSpace; mix: number; pitch: number };
 
-export type VoicePreset =
-  | "femminile" | "maschile" | "scoiattolo" | "demone" | "robot" | "alieno"
-  | "radio" | "caverna" | "eco" | "tetris" | "gangster" | "personalizzato" | "autotune";
+export type VoiceTone = "normale" | "maschile" | "demone" | "personalizzato" | "autotune";
+export type VoiceVocoder = "nessuno" | "robot" | "tetris" | "gangster";
+export type VoiceColor = "nessuno" | "radio" | "alieno";
+export type VoiceSpace = "nessuno" | "eco" | "caverna";
 
 export type FxKind = FxParams["kind"];
 export type FxSlot = FxParams & { on: boolean };
