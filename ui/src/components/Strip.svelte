@@ -6,13 +6,15 @@
   import { FX, fmtDb } from "../lib/fx";
   import { autoLabel, micShort, systemDefault } from "../lib/platform";
   import { api, throttle, errText } from "../lib/api";
-  import { app, meters, ui, toast, refreshApps, busKey } from "../lib/store.svelte";
+  import { app, meters, ui, toast, refreshApps, busKey, removeInput } from "../lib/store.svelte";
   import type { BusId, InputStrip, OutputBus } from "../lib/types";
 
   type Props = { strip: InputStrip; bus?: undefined } | { bus: BusId; strip?: undefined };
   let props: Props = $props();
 
   const isIn = $derived(!!props.strip);
+  const removable = $derived(!!props.strip && props.strip.source.type !== "soundboard");
+  let confirmRemove = $state(false);
   const data: InputStrip | OutputBus = $derived(props.strip ?? app.settings!.audio[props.bus!]);
   const key = $derived(props.strip ? props.strip.id : busKey(props.bus!));
   const level = $derived(
@@ -87,6 +89,17 @@
   <div class="title">
     <span class="label">{kindLabel}</span>
     <h3 title={data.name}>{data.name}</h3>
+    {#if removable}
+      {#if confirmRemove}
+        <div class="confirm" role="alertdialog" aria-label="Conferma rimozione">
+          <span>Togliere «{data.name}»?</span>
+          <button class="btn small mute" aria-pressed="true" onclick={() => removeInput(props.strip!.id)}>Togli</button>
+          <button class="btn small" onclick={() => (confirmRemove = false)}>No</button>
+        </div>
+      {:else}
+        <button class="x" title="Togli questo ingresso" aria-label="Togli l'ingresso {data.name}" onclick={() => (confirmRemove = true)}>×</button>
+      {/if}
+    {/if}
   </div>
   <div class="source">
     {#if props.strip?.source.type === "soundboard"}
@@ -146,8 +159,18 @@
     padding: 10px; min-width: 0; transition: border-color 0.15s;
   }
   .strip.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
-  .title { display: grid; gap: 2px; min-width: 0; }
-  h3 { margin: 0; font-family: var(--f-display); font-weight: 700; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .title { display: grid; gap: 2px; min-width: 0; position: relative; }
+  .x {
+    position: absolute; top: -4px; right: -4px; width: 22px; height: 22px; border: 1px solid transparent; border-radius: var(--r-ctl);
+    background: transparent; color: var(--dim); font-size: 16px; line-height: 1; padding: 0;
+  }
+  .x:hover { color: var(--hot); border-color: color-mix(in srgb, var(--hot) 40%, transparent); background: var(--hot-soft); }
+  .confirm {
+    position: absolute; inset: -4px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px;
+    background: var(--panel-2); border: 1px solid color-mix(in srgb, var(--hot) 45%, transparent); border-radius: var(--r-ctl); font-size: 11.5px;
+  }
+  .confirm span { flex: 1 0 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  h3 { margin: 0; padding-right: 20px; font-family: var(--f-display); font-weight: 700; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .source { min-width: 0; }
   .dev, .src {
     display: block; width: 100%; height: 28px; background: var(--well); border: 1px solid var(--line); border-radius: var(--r-ctl); font-size: 11.5px;

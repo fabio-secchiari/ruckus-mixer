@@ -96,6 +96,8 @@ const snapshot = (): Snapshot => ({
 });
 
 const strip = (id: string) => settings.audio.inputs.find((s) => s.id === id) as InputStrip;
+// Per i meter finti: un canale tolto conta come muto.
+const live = (id: string) => settings.audio.inputs.find((s) => s.id === id) ?? { mute: true, gain_db: 0 };
 const playing = new Map<string, number>();
 
 export function install() {
@@ -111,6 +113,7 @@ export function install() {
         case "set_strip_mute": strip(p.id).mute = p.mute; return;
         case "set_strip_routes": strip(p.id).routes = p.routes; return;
         case "set_strip_fx": strip(p.id).chain[p.slot] = p.fx; return;
+        case "remove_input": settings.audio.inputs = settings.audio.inputs.filter((x) => x.id !== p.id); return;
         case "set_strip_send": strip(p.id).sends[p.bus === "monitor" ? "monitor_db" : "virtual_mic_db"] = p.db; return;
         case "play_sound": playing.set(p.id, performance.now()); return;
         case "stop_all": playing.clear(); return;
@@ -138,10 +141,10 @@ export function install() {
     const now = performance.now();
     if (now > until) { talk = !talk; until = now + (talk ? 900 + Math.random() * 2000 : 700 + Math.random() * 1500); }
     const r = Math.random;
-    const mic = strip("mic").mute ? -100 : talk ? -22 + r() * 8 + strip("mic").gain_db : -100;
-    const music = strip("app").mute ? -100 : -14 + Math.sin(now / 400) * 3 + r() * 4 + strip("app").gain_db + (talk ? -12 : 0);
+    const mic = live("mic").mute ? -100 : talk ? -22 + r() * 8 + live("mic").gain_db : -100;
+    const music = live("app").mute ? -100 : -14 + Math.sin(now / 400) * 3 + r() * 4 + live("app").gain_db + (talk ? -12 : 0);
     for (const [id, t0] of playing) if (now - t0 > (sounds.find((s) => s.id === id)?.duration ?? 1) * 1000) playing.delete(id);
-    const sb = playing.size && !strip("soundboard").mute ? -10 + r() * 5 + strip("soundboard").gain_db : -100;
+    const sb = playing.size && !live("soundboard").mute ? -10 + r() * 5 + live("soundboard").gain_db : -100;
     const st = (v: number): [number, number] => [v, v - r() * 1.5];
     const payload: MetersPayload = {
       strips: [

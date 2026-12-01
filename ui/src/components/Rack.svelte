@@ -2,7 +2,7 @@
   import Knob from "./Knob.svelte";
   import { FX, type KnobDef } from "../lib/fx";
   import { api, throttle, errText } from "../lib/api";
-  import { app, meters, ui, toast } from "../lib/store.svelte";
+  import { app, meters, ui, toast, removeInput } from "../lib/store.svelte";
   import type { BusId, FxSlot } from "../lib/types";
 
   const sel = $derived(ui.selected);
@@ -54,15 +54,7 @@
   }
 
   async function remove() {
-    if (!strip) return;
-    try {
-      const id = strip.id;
-      await api.removeInput(id);
-      app.settings!.audio.inputs = app.settings!.audio.inputs.filter((s) => s.id !== id);
-      ui.selected = app.settings!.audio.inputs[0]?.id ?? "bus:virtual_mic";
-    } catch (e) {
-      toast(errText(e));
-    }
+    if (strip) await removeInput(strip.id);
   }
 
   const valueOf = (fx: FxSlot, key: string) => (fx as unknown as Record<string, number>)[key];
