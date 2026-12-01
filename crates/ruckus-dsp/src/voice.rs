@@ -33,10 +33,13 @@ pub enum VoicePreset {
     Gangster,
     /// Solo cambio di tono, regolabile con la manopola.
     Personalizzato,
+    /// Autotune "stupido" alla Voicemod: correzione istantanea su una scala pentatonica,
+    /// con una seconda voce una quinta sopra. Parli e sembra che canti.
+    Autotune,
 }
 
 impl VoicePreset {
-    pub const ALL: [VoicePreset; 12] = [
+    pub const ALL: [VoicePreset; 13] = [
         VoicePreset::Femminile,
         VoicePreset::Maschile,
         VoicePreset::Scoiattolo,
@@ -49,6 +52,7 @@ impl VoicePreset {
         VoicePreset::Tetris,
         VoicePreset::Gangster,
         VoicePreset::Personalizzato,
+        VoicePreset::Autotune,
     ];
 }
 
@@ -105,6 +109,139 @@ impl PitchShifter {
         self.w = (self.w + 1) & PS_MASK;
         y
     }
+}
+
+// ---------------------------------------------------------------------------
+// Autotune: stima della nota con YIN su segnale sottocampionato a 12 kHz, poi
+// cambio di tono istantaneo verso la nota più vicina della scala pentatonica di Do
+// (salti grandi = effetto "canto robotico" esagerato).
+// ---------------------------------------------------------------------------
+
+const AT_DECIM: usize = 4; // 48 kHz -> 12 kHz
+const AT_SR: f32 = SR / AT_DECIM as f32;
+const AT_WIN: usize = 512; // ~43 ms di analisi
+const AT_HOP: usize = 96; // una stima ogni 8 ms
+const AT_MAX_TAU: usize = 172; // ~70 Hz
+const AT_MIN_TAU: usize = 15; // ~800 Hz
+
+struct AutoTune {
+    lp: Coeffs,
+    lp_s: [State; 2],
+    buf: Vec<f32>,
+    pos: usize,
+    decim: usize,
+    since_hop: usize,
+    diff: Vec<f32>,
+    target_ratio: f32,
+    ratio: f32,
+    smooth: f32,
+}
+
+impl AutoTune {
+    fn new() -> Self {
+        Self {
+            lp: Coeffs::lowpass(2500.0, 0.7, SR),
+            lp_s: [State::default(); 2],
+            buf: vec![0.0; AT_WIN * 2],
+            pos: 0,
+            decim: 0,
+            since_hop: 0,
+            diff: vec![0.0; AT_MAX_TAU + 2],
+            target_ratio: 1.0,
+            ratio: 1.0,
+            // Correzione praticamente istantanea (~1 ms): è quella che dà l'effetto a scalini.
+            smooth: (-1.0 / (0.001 * SR)).exp(),
+        }
+    }
+
+    fn reset(&mut self) {
+        self.lp_s = [State::default(); 2];
+        self.buf.fill(0.0);
+        self.target_ratio = 1.0;
+        self.ratio = 1.0;
+    }
+
+    /// Frequenza fondamentale (Hz) delle ultime `AT_WIN` frazioni, o `None` se non è voce intonata.
+    fn detect(&mut self) -> Option<f32> {
+        let n = self.buf.len();
+        let at = |i: usize| self.buf[(self.pos + n - AT_WIN - AT_MAX_TAU + i) % n];
+        let energy: f32 = (0..AT_WIN).map(|i| at(i) * at(i)).sum();
+        if energy < 1e-4 {
+            return None;
+        }
+        let w = AT_WIN - AT_MAX_TAU;
+        self.diff[0] = 1.0;
+        let mut running = 0.0;
+        for (tau, slot) in self.diff.iter_mut().enumerate().take(AT_MAX_TAU + 1).skip(1) {
+            let mut d = 0.0;
+            for j in 0..w {
+                let e = at(j) - at(j + tau);
+                d += e * e;
+            }
+            running += d;
+            *slot = if running > 0.0 { d * tau as f32 / running } else { 1.0 };
+        }
+        // Primo minimo sotto soglia (YIN), poi interpolazione parabolica.
+        let mut tau = AT_MIN_TAU;
+        while tau < AT_MAX_TAU {
+            if self.diff[tau] < 0.15 {
+                while tau + 1 < AT_MAX_TAU && self.diff[tau + 1] < self.diff[tau] {
+                    tau += 1;
+                }
+                let (a, b, c) = (self.diff[tau - 1], self.diff[tau], self.diff[tau + 1]);
+                let den = a - 2.0 * b + c;
+                let shift = if den.abs() > 1e-9 { 0.5 * (a - c) / den } else { 0.0 };
+                return Some(AT_SR / (tau as f32 + shift));
+            }
+            tau += 1;
+        }
+        None
+    }
+
+    /// Aggiorna la stima con un campione; ritorna il rapporto di tono da applicare ora.
+    #[inline]
+    fn feed(&mut self, x: f32) -> f32 {
+        let [s0, s1] = &mut self.lp_s;
+        let y = s1.run(&self.lp, s0.run(&self.lp, x));
+        self.decim += 1;
+        if self.decim == AT_DECIM {
+            self.decim = 0;
+            let n = self.buf.len();
+            self.buf[self.pos] = y;
+            self.pos = (self.pos + 1) % n;
+            self.since_hop += 1;
+            if self.since_hop >= AT_HOP {
+                self.since_hop = 0;
+                self.target_ratio = match self.detect() {
+                    Some(f) => {
+                        let midi = 69.0 + 12.0 * (f / 440.0).log2();
+                        2f32.powf((nearest_pentatonic(midi) - midi) / 12.0)
+                    }
+                    None => 1.0,
+                };
+            }
+        }
+        self.ratio = self.target_ratio + (self.ratio - self.target_ratio) * self.smooth;
+        self.ratio
+    }
+}
+
+/// Nota più vicina della pentatonica maggiore di Do (Do Re Mi Sol La).
+fn nearest_pentatonic(midi: f32) -> f32 {
+    const DEGREES: [f32; 5] = [0.0, 2.0, 4.0, 7.0, 9.0];
+    let octave = (midi / 12.0).floor() * 12.0;
+    let mut best = midi.round();
+    let mut dist = f32::MAX;
+    for o in [-12.0, 0.0, 12.0] {
+        for d in DEGREES {
+            let n = octave + o + d;
+            if (n - midi).abs() < dist {
+                dist = (n - midi).abs();
+                best = n;
+            }
+        }
+    }
+    best
 }
 
 // ---------------------------------------------------------------------------
@@ -457,9 +594,12 @@ pub struct VoiceFx {
     mix: f32,
     pitch: f32,
     shifter: PitchShifter,
+    /// Seconda voce dell'autotune (una quinta sopra).
+    harmony: PitchShifter,
     echo: Echo,
     reverb: Reverb,
     vocoder: Vocoder,
+    autotune: AutoTune,
     tone: [Coeffs; 2],
     tone_s: [State; 2],
     ring_phase: f32,
@@ -473,9 +613,11 @@ impl VoiceFx {
             mix: 1.0,
             pitch: 0.0,
             shifter: PitchShifter::new(),
+            harmony: PitchShifter::new(),
             echo: Echo::new(),
             reverb: Reverb::new(),
             vocoder: Vocoder::new(),
+            autotune: AutoTune::new(),
             tone: [Coeffs::IDENTITY; 2],
             tone_s: [State::default(); 2],
             ring_phase: 0.0,
@@ -497,9 +639,11 @@ impl VoiceFx {
         self.pitch = pitch.clamp(-12.0, 12.0);
         if reset {
             self.shifter.reset();
+            self.harmony.reset();
             self.echo.reset();
             self.reverb.reset();
             self.vocoder.reset();
+            self.autotune.reset();
             self.tone_s = [State::default(); 2];
             self.ring_phase = 0.0;
         }
@@ -547,7 +691,15 @@ impl VoiceFx {
     fn wet(&mut self, x: f32) -> f32 {
         use VoicePreset::*;
         let mut y = x;
-        if self.uses_pitch() {
+        if self.preset == Autotune {
+            let ratio = self.autotune.feed(y);
+            self.shifter.ratio = ratio;
+            self.harmony.ratio = ratio * 1.498_307; // una quinta giusta sopra
+            let lead = self.shifter.process(y);
+            let fifth = self.harmony.process(y);
+            let sung = lead + fifth * 0.45;
+            return sung + self.reverb.process(sung) * 0.35;
+        } else if self.uses_pitch() {
             y = self.shifter.process(y);
         }
         let [s0, s1] = &mut self.tone_s;
@@ -624,6 +776,31 @@ mod tests {
         let out = run(&mut v, &voice);
         let peak = out[12_000..].iter().fold(0.0f32, |m, s| m.max(s.abs()));
         assert!(peak > 0.05 && peak <= 1.2, "con la voce esce suono: picco {peak}");
+    }
+
+    fn autotune_ratio_for(freq: f32) -> f32 {
+        let mut at = AutoTune::new();
+        let mut r = 1.0;
+        for s in sine(freq, 0.3, 48_000) {
+            r = at.feed(s);
+        }
+        r
+    }
+
+    #[test]
+    fn autotune_snaps_to_pentatonic() {
+        // 452 Hz è vicino al La (440, nella scala): deve scendere lì.
+        let r = autotune_ratio_for(452.0);
+        assert!((452.0 * r - 440.0).abs() < 3.0, "intonato a {} Hz", 452.0 * r);
+        // 349 Hz è un Fa, fuori scala: va al Mi (329,6) o al Sol (392); il più vicino è il Mi.
+        let r = autotune_ratio_for(349.2);
+        assert!((349.2 * r - 329.6).abs() < 3.0, "Fa -> Mi: {} Hz", 349.2 * r);
+        // Una nota già giusta resta dov'è.
+        let r = autotune_ratio_for(220.0);
+        assert!((r - 1.0).abs() < 0.01, "La resta La: rapporto {r}");
+        assert_eq!(nearest_pentatonic(66.0), 67.0); // Fa# -> Sol
+        assert_eq!(nearest_pentatonic(70.4), 69.0); // tra La e Do, più vicino al La
+        assert_eq!(nearest_pentatonic(70.6), 72.0); // tra La e Do, più vicino al Do
     }
 
     #[test]

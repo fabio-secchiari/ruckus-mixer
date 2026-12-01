@@ -24,6 +24,7 @@ export interface GridDef {
 export type ControlDef = KnobDef | SegDef | GridDef;
 
 export const VOICE_PRESETS: [VoicePreset, string][] = [
+  ["autotune", "Autotune"],
   ["femminile", "Femminile"],
   ["maschile", "Maschile"],
   ["scoiattolo", "Scoiattolo"],
@@ -51,6 +52,7 @@ const VOICE_NOTES: Record<VoicePreset, string> = {
   tetris: "Vocoder sulla melodia di Tetris (Korobeiniki): parla e la canti. La melodia va avanti mentre parli.",
   gangster: "Vocoder su un coro di accordi minori, stile «gangster».",
   personalizzato: "Solo cambio di tono: usa la manopola Tono.",
+  autotune: "Autotune esagerato: ogni sillaba salta sulla nota più vicina, con una seconda voce sopra. Parli e sembra che canti.",
 };
 
 export interface FxDef {

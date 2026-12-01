@@ -14,7 +14,7 @@ export type FxParams =
 
 export type VoicePreset =
   | "femminile" | "maschile" | "scoiattolo" | "demone" | "robot" | "alieno"
-  | "radio" | "caverna" | "eco" | "tetris" | "gangster" | "personalizzato";
+  | "radio" | "caverna" | "eco" | "tetris" | "gangster" | "personalizzato" | "autotune";
 
 export type FxKind = FxParams["kind"];
 export type FxSlot = FxParams & { on: boolean };
