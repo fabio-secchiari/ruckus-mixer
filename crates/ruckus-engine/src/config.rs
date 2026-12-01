@@ -1,6 +1,6 @@
 //! Configurazione del mixer: canali, uscite, effetti. È quello che finisce nel file delle impostazioni.
 
-use ruckus_dsp::{DenoiseMode, FxParams, FxSlot};
+use ruckus_dsp::{DenoiseMode, FxKind, FxParams, FxSlot, VoicePreset};
 use serde::{Deserialize, Serialize};
 
 /// Da dove arriva l'audio di un canale d'ingresso.
@@ -116,9 +116,24 @@ impl EngineConfig {
         }
     }
 
+    /// Aggiorna configurazioni salvate da versioni precedenti (es. aggiunge l'effetto «Voce» ai microfoni).
+    pub fn migrate(&mut self) {
+        for s in self.inputs.iter_mut().filter(|s| s.voice) {
+            if !s.chain.iter().any(|f| f.params.kind() == FxKind::Voice) {
+                let pos = s.chain.iter().position(|f| f.params.kind() == FxKind::Gate).map(|p| p + 1).unwrap_or(0);
+                s.chain.insert(pos, voice_off());
+            }
+        }
+    }
+
     pub fn input(&self, id: &str) -> Option<&InputStrip> {
         self.inputs.iter().find(|s| s.id == id)
     }
+}
+
+/// Effetto «Voce» spento, pronto da accendere.
+pub fn voice_off() -> FxSlot {
+    FxSlot::new(false, FxParams::Voice { preset: VoicePreset::Femminile, mix: 100.0, pitch: 0.0 })
 }
 
 pub fn eq_flat() -> FxSlot {
@@ -141,6 +156,7 @@ impl Default for EngineConfig {
                     chain: vec![
                         FxSlot::new(true, FxParams::Denoise { mode: DenoiseMode::Light }),
                         FxSlot::new(true, FxParams::Gate { threshold_db: -42.0, release_ms: 120.0 }),
+                        voice_off(),
                         FxSlot::new(false, FxParams::Eq { low_db: -2.0, mid_db: 0.0, high_db: 2.0 }),
                         FxSlot::new(true, FxParams::Compressor { amount: 35.0 }),
                     ],
@@ -190,6 +206,17 @@ impl Default for EngineConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn migrate_adds_voice_after_gate() {
+        let mut c = EngineConfig::default();
+        c.inputs[0].chain.retain(|f| f.params.kind() != FxKind::Voice);
+        c.migrate();
+        let kinds: Vec<_> = c.inputs[0].chain.iter().map(|f| f.params.kind()).collect();
+        assert_eq!(kinds[..3], [FxKind::Denoise, FxKind::Gate, FxKind::Voice]);
+        c.migrate();
+        assert_eq!(c.inputs[0].chain.len(), 5, "una sola volta");
+    }
 
     #[test]
     fn roundtrip_json() {

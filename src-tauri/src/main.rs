@@ -9,7 +9,7 @@ mod themes;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use ruckus_engine::MeterSnapshot;
+use ruckus_engine::{FxKind, FxParams, FxSlot, MeterSnapshot, VoicePreset};
 use ruckus_hotkeys::{HotkeyEvent, Hotkeys};
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -69,6 +69,25 @@ fn next_profile(app: &AppHandle) {
     let _ = app.emit("settings", state.full_settings());
 }
 
+/// Accende un preset della voce sui canali microfono (o la spegne con `None`).
+/// Ripremere il preset già acceso lo spegne.
+fn set_voice(app: &AppHandle, preset: Option<VoicePreset>) {
+    let state = app.state::<AppState>();
+    let cfg = state.engine.config();
+    for s in cfg.inputs.iter().filter(|s| s.voice) {
+        let Some((i, slot)) = s.chain.iter().enumerate().find(|(_, f)| f.params.kind() == FxKind::Voice) else { continue };
+        let FxParams::Voice { preset: cur, mix, pitch } = slot.params else { continue };
+        let (on, p) = match preset {
+            None => (false, cur),
+            Some(p) if p == cur && slot.on => (false, cur),
+            Some(p) => (true, p),
+        };
+        state.engine.set_strip_fx(&s.id, i, FxSlot::new(on, FxParams::Voice { preset: p, mix, pitch }));
+    }
+    state.mark_dirty();
+    let _ = app.emit("settings", state.full_settings());
+}
+
 fn run_action(app: &AppHandle, action: &str) {
     let state = app.state::<AppState>();
     match action {
@@ -77,9 +96,14 @@ fn run_action(app: &AppHandle, action: &str) {
         "toggle_compact" => toggle_compact(app),
         "next_profile" => next_profile(app),
         "show_window" => show_main(app),
+        "voice:off" => set_voice(app, None),
         a => {
             if let Some(id) = a.strip_prefix("sound:") {
                 state.play(id);
+            } else if let Some(name) = a.strip_prefix("voice:") {
+                if let Ok(p) = serde_json::from_value::<VoicePreset>(serde_json::Value::String(name.into())) {
+                    set_voice(app, Some(p));
+                }
             }
         }
     }
@@ -227,6 +251,8 @@ fn main() {
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![MINIMIZED_ARG])))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         // Lo stato va registrato qui e non in `setup`: la finestra può già chiamare comandi
         // prima che `setup` finisca (succede nella versione installata, che carica più in fretta).
         .manage(state)

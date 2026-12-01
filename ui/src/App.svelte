@@ -6,10 +6,14 @@
   import Compact from "./components/Compact.svelte";
   import { api } from "./lib/api";
   import { cableLabel } from "./lib/platform";
+  import { update, checkForUpdate, installUpdate } from "./lib/update.svelte";
   import { app, meters, ui, init, type View } from "./lib/store.svelte";
 
   const compact = location.hash === "#compact";
-  init();
+  init().then(() => {
+    // Controllo silenzioso qualche secondo dopo l'avvio, solo nella finestra principale.
+    if (!compact && app.updater && app.settings?.app.auto_update) setTimeout(() => checkForUpdate(true), 5000);
+  });
 
   const TABS: [View, string][] = [
     ["mixer", "Mixer"],
@@ -44,6 +48,13 @@
         {/each}
       </div>
       <div class="right">
+        {#if update.status === "available"}
+          <button class="chip upd" onclick={installUpdate} title={update.notes}>Aggiorna a {update.version}</button>
+        {:else if update.status === "downloading"}
+          <span class="chip upd">Scarico… {Math.round(update.progress * 100)}%</span>
+        {:else if update.status === "installing"}
+          <span class="chip upd">Installo…</span>
+        {/if}
         <button class="chip" class:bad={!vbOk} onclick={() => (ui.view = "settings")}>
           <span class="dot"></span>{app.devices.vb_cable ? (app.status.running ? `${cableLabel()} attivo` : "Audio fermo") : `${cableLabel()} mancante`}
         </button>
@@ -102,6 +113,7 @@
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
   .chip.bad .dot { background: var(--hot); box-shadow: 0 0 8px var(--hot); }
   .chip.bad { color: var(--fg); }
+  .chip.upd { border-color: var(--accent); background: var(--accent-soft); color: var(--fg); }
   .status { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; font-size: 11.5px; color: var(--dim); padding: 0 4px; }
   .status b { color: var(--muted); font-weight: 400; }
   .status .ok { color: var(--ok); }

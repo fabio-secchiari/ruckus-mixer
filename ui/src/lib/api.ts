@@ -54,6 +54,7 @@ export const api = {
   setTheme: (id: string) => invoke<void>("set_theme", { id }),
 
   setAutostart: (enabled: boolean) => invoke<boolean>("set_autostart", { enabled }),
+  setAutoUpdate: (value: boolean) => invoke<void>("set_auto_update", { value }),
   setCloseToTray: (value: boolean) => invoke<void>("set_close_to_tray", { value }),
   toggleCompact: () => invoke<void>("toggle_compact"),
   showMain: () => invoke<void>("show_main"),

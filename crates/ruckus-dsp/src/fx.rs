@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::biquad::{Coeffs, State};
 use crate::util::{db_to_lin, lin_to_db, time_coeff};
+use crate::voice::{VoiceFx, VoicePreset};
 use crate::SAMPLE_RATE;
 
 const SR: f32 = SAMPLE_RATE as f32;
@@ -30,6 +31,7 @@ pub enum FxKind {
     Ducking,
     Normalize,
     Limiter,
+    Voice,
 }
 
 /// Parametri di un effetto. In JSON: `{"kind":"gate","threshold_db":-42,"release_ms":120}`.
@@ -63,6 +65,12 @@ pub enum FxParams {
     Limiter {
         ceiling_db: f32,
     },
+    /// Trasformazione della voce (voice mod). `mix` 0..100, `pitch` in semitoni per il preset personalizzato.
+    Voice {
+        preset: VoicePreset,
+        mix: f32,
+        pitch: f32,
+    },
 }
 
 impl FxParams {
@@ -75,6 +83,7 @@ impl FxParams {
             FxParams::Ducking { .. } => FxKind::Ducking,
             FxParams::Normalize { .. } => FxKind::Normalize,
             FxParams::Limiter { .. } => FxKind::Limiter,
+            FxParams::Voice { .. } => FxKind::Voice,
         }
     }
 
@@ -91,6 +100,7 @@ impl FxParams {
             FxParams::Ducking { depth_db } => FxParams::Ducking { depth_db: depth_db.clamp(-40.0, 0.0) },
             FxParams::Normalize { target_lufs } => FxParams::Normalize { target_lufs: target_lufs.clamp(-36.0, -6.0) },
             FxParams::Limiter { ceiling_db } => FxParams::Limiter { ceiling_db: ceiling_db.clamp(-24.0, 0.0) },
+            FxParams::Voice { preset, mix, pitch } => FxParams::Voice { preset, mix: mix.clamp(0.0, 100.0), pitch: pitch.clamp(-12.0, 12.0) },
             p @ FxParams::Denoise { .. } => p,
         }
     }
@@ -422,6 +432,7 @@ pub enum Processor {
     Ducking(Ducker),
     Normalize,
     Limiter(Limiter),
+    Voice(Box<VoiceFx>),
 }
 
 impl Processor {
@@ -434,6 +445,7 @@ impl Processor {
             FxParams::Ducking { depth_db } => Processor::Ducking(Ducker::new(depth_db)),
             FxParams::Normalize { .. } => Processor::Normalize,
             FxParams::Limiter { ceiling_db } => Processor::Limiter(Limiter::new(ceiling_db)),
+            FxParams::Voice { preset, mix, pitch } => Processor::Voice(Box::new(VoiceFx::new(preset, mix, pitch))),
         }
     }
 
@@ -447,6 +459,7 @@ impl Processor {
             (Processor::Ducking(d), FxParams::Ducking { depth_db }) => d.set(depth_db),
             (Processor::Normalize, FxParams::Normalize { .. }) => {}
             (Processor::Limiter(l), FxParams::Limiter { ceiling_db }) => l.set(ceiling_db),
+            (Processor::Voice(v), FxParams::Voice { preset, mix, pitch }) => v.set(preset, mix, pitch),
             _ => return false,
         }
         true
@@ -461,6 +474,7 @@ impl Processor {
             Processor::Ducking(d) => d.process(l, r, sc),
             Processor::Normalize => {}
             Processor::Limiter(lim) => lim.process(l, r),
+            Processor::Voice(v) => v.process(l, r),
         }
     }
 }

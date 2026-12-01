@@ -86,11 +86,13 @@ pub struct AppSettings {
     pub close_to_tray: bool,
     /// Tema attivo: `builtin:<id>` oppure `file:<nome>.json` nella cartella dei temi.
     pub theme: String,
+    /// Controlla da solo se c'è una versione nuova all'avvio.
+    pub auto_update: bool,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { close_to_tray: true, theme: "builtin:ruckus".into() }
+        Self { close_to_tray: true, theme: "builtin:ruckus".into(), auto_update: true }
     }
 }
 
@@ -98,7 +100,10 @@ impl Settings {
     pub fn load(path: &Path) -> Settings {
         match std::fs::read_to_string(path) {
             Ok(text) => match serde_json::from_str::<Settings>(&text) {
-                Ok(s) => s,
+                Ok(mut s) => {
+                    s.audio.migrate();
+                    s
+                }
                 Err(e) => {
                     // Non buttiamo via il file rotto: lo mettiamo da parte per poterlo sistemare a mano.
                     let backup = path.with_extension("rotto.json");
