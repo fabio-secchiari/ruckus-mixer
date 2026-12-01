@@ -28,6 +28,8 @@ pub struct Snapshot {
     hotkeys_can_block: bool,
     /// `windows`, `linux` o `macos`.
     platform: &'static str,
+    /// Aggiornamento automatico configurato (chiave pubblica presente in tauri.conf.json).
+    updater: bool,
     autostart: bool,
     version: &'static str,
 }
@@ -43,9 +45,17 @@ pub fn get_snapshot(app: AppHandle, state: State<'_, AppState>) -> Snapshot {
         hotkeys_note: state.hotkeys.get().and_then(|h| h.note()),
         hotkeys_can_block: state.hotkeys.get().map(|h| h.can_block()).unwrap_or(false),
         platform: std::env::consts::OS,
+        updater: updater_configured(&app),
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
         version: env!("CARGO_PKG_VERSION"),
     }
+}
+
+fn updater_configured(app: &AppHandle) -> bool {
+    // Su Linux funziona solo per l'AppImage; in sviluppo non ha senso.
+    let supported = cfg!(windows) || std::env::var_os("APPIMAGE").is_some();
+    let has_key = app.config().plugins.0.get("updater").and_then(|u| u.get("pubkey")).and_then(|k| k.as_str()).is_some_and(|k| !k.trim().is_empty());
+    supported && has_key && !cfg!(debug_assertions)
 }
 
 #[tauri::command]
@@ -142,6 +152,7 @@ pub fn add_input(state: State<'_, AppState>, kind: String) -> R<String> {
             vec![
                 FxSlot::new(false, FxParams::Denoise { mode: ruckus_engine::DenoiseMode::Light }),
                 FxSlot::new(false, FxParams::Gate { threshold_db: -42.0, release_ms: 120.0 }),
+                ruckus_engine::config::voice_off(),
                 ruckus_engine::config::eq_flat(),
                 FxSlot::new(false, FxParams::Compressor { amount: 35.0 }),
             ],
@@ -489,6 +500,12 @@ pub fn set_autostart(app: AppHandle, enabled: bool) -> R<bool> {
 }
 
 #[tauri::command]
+pub fn set_auto_update(state: State<'_, AppState>, value: bool) {
+    state.settings.lock().app.auto_update = value;
+    state.mark_dirty();
+}
+
+#[tauri::command]
 pub fn set_close_to_tray(state: State<'_, AppState>, value: bool) {
     state.settings.lock().app.close_to_tray = value;
     state.mark_dirty();
@@ -557,6 +574,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         set_theme,
         set_autostart,
         set_close_to_tray,
+        set_auto_update,
         toggle_compact,
         show_main,
         toggle_mic_mute,

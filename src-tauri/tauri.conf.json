@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Ruckus",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "identifier": "io.github.ruckus-mixer",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -68,6 +68,17 @@
         "depends": [
           "pulseaudio-utils"
         ]
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ3MDhGRTg2OUYwREJCOTkKUldTWnV3MmZodjRJUjJNekZJUUw0dHozVEY1OEl5d2Q2Sm5uK0xzYm9xeWdkamZ2N01DVHB3eWEK",
+      "endpoints": [
+        "https://github.com/fabio-secchiari/ruckus-mixer/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

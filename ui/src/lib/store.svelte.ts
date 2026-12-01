@@ -19,6 +19,7 @@ export const app = $state({
   hotkeysNote: null as string | null,
   hotkeysCanBlock: false,
   platform: "windows" as string,
+  updater: false,
   autostart: false,
   version: "",
   userThemes: [] as Theme[],
@@ -134,6 +135,7 @@ export async function init() {
     app.hotkeysNote = s.hotkeys_note;
     app.hotkeysCanBlock = s.hotkeys_can_block;
     app.platform = s.platform;
+    app.updater = s.updater;
     app.autostart = s.autostart;
     app.version = s.version;
     app.ready = true;

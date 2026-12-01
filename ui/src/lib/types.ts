@@ -9,7 +9,12 @@ export type FxParams =
   | { kind: "compressor"; amount: number }
   | { kind: "ducking"; depth_db: number }
   | { kind: "normalize"; target_lufs: number }
-  | { kind: "limiter"; ceiling_db: number };
+  | { kind: "limiter"; ceiling_db: number }
+  | { kind: "voice"; preset: VoicePreset; mix: number; pitch: number };
+
+export type VoicePreset =
+  | "femminile" | "maschile" | "scoiattolo" | "demone" | "robot" | "alieno"
+  | "radio" | "caverna" | "eco" | "tetris" | "gangster" | "personalizzato" | "autotune";
 
 export type FxKind = FxParams["kind"];
 export type FxSlot = FxParams & { on: boolean };
@@ -83,7 +88,7 @@ export interface Settings {
     press_again_stops: boolean;
   };
   hotkeys: { active: string; profiles: Profile[]; options: HotkeyOptions };
-  app: { close_to_tray: boolean; theme: string };
+  app: { close_to_tray: boolean; theme: string; auto_update: boolean };
 }
 
 export interface DeviceInfo {
@@ -136,6 +141,7 @@ export interface Snapshot {
   hotkeys_note: string | null;
   hotkeys_can_block: boolean;
   platform: "windows" | "linux" | "macos" | string;
+  updater: boolean;
   autostart: boolean;
   version: string;
 }

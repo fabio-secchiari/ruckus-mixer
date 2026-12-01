@@ -30,7 +30,12 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Firma degli aggiornamenti automatici (vedi README, «Aggiornamenti automatici»).
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
+          # Con la chiave crea anche i file per l'aggiornamento automatico (latest.json e firme).
+          args: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' && '--config src-tauri/tauri.updater.conf.json' || '' }}
           tagName: ${{ github.ref_name }}
           releaseName: Ruckus ${{ github.ref_name }}
           releaseBody: "Windows: installer `.exe` (serve VB-CABLE). Linux: `.rpm`, `.deb` o `.AppImage`. Vedi il README."

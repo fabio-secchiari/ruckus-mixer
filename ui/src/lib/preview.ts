@@ -15,6 +15,7 @@ const settings: Settings = {
         chain: [
           { on: true, kind: "denoise", mode: "light" },
           { on: true, kind: "gate", threshold_db: -42, release_ms: 120 },
+          { on: false, kind: "voice", preset: "tetris", mix: 100, pitch: 0 },
           { on: false, kind: "eq", low_db: -2, mid_db: 0, high_db: 2 },
           { on: true, kind: "compressor", amount: 35 },
         ],
@@ -52,7 +53,7 @@ const settings: Settings = {
     ],
     options: { enabled: true, swallow: true, mode: "chord", sequence_timeout_ms: 1500 },
   },
-  app: { close_to_tray: true, theme: "builtin:ruckus" },
+  app: { close_to_tray: true, theme: "builtin:ruckus", auto_update: true },
 };
 
 const files: [string, string, number][] = [
@@ -91,6 +92,7 @@ const snapshot = (): Snapshot => ({
   hotkeys_note: null,
   hotkeys_can_block: true,
   platform: "windows",
+  updater: true,
   autostart: true,
   version: "0.1.0 (anteprima)",
 });

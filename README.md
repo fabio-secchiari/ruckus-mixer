@@ -20,6 +20,8 @@ Open source, gratuito, senza popup di licenza.</p>
 - **Due uscite**: *Cuffie* (quello che senti tu) e *Mic virtuale* (quello che sentono gli altri). Ogni ingresso sceglie dove andare.
 - **Ducking**: abbassa la musica mentre parli. Si può spegnere se lo scopo è proprio coprire gli altri.
 - **Limiter sul mic virtuale**: in chat nessuno si ritrova le orecchie rotte.
+- **Voce trasformata** (stile voice mod): voce femminile o maschile, scoiattolo, demone, robot, alieno, radio, caverna, eco, e due vocoder: **Tetris** (canti la melodia di Korobeiniki mentre parli) e **Coro gangster**. Si cambia anche con le scorciatoie.
+- **Aggiornamenti automatici** dalla pagina Releases (Windows e AppImage).
 - **Spam dei suoni**: ogni pressione fa partire una nuova copia che si sovrappone alle altre (fino a 32 insieme).
 - **Temi**: cinque integrati (anche uno chiaro) e temi tuoi da file `.json`, come su Discord. Formato in [docs/TEMI.md](docs/TEMI.md).
 - **Vista compatta** sempre in primo piano, **avvio con Windows** nascosto nella tray.
@@ -119,6 +121,26 @@ In *Impostazioni → Margine dei buffer* prova 20 o 30 ms. Controlla anche che l
 **Quanto ritardo aggiunge?**
 Circa 30–40 ms dal microfono al mic virtuale: buffer d'ingresso, 10 ms di riduzione del rumore e il periodo d'uscita. In chat vocale non si nota.
 
+## Aggiornamenti automatici (per chi pubblica le release)
+
+Ruckus si aggiorna da solo leggendo `latest.json` dall'ultima release su GitHub. Gli aggiornamenti sono firmati: l'app installa solo file firmati con la chiave del progetto. Per attivarli, una volta sola:
+
+1. Genera la coppia di chiavi sul tuo PC e scegli una password:
+
+   ```bash
+   npx tauri signer generate -w ~/.tauri/ruckus.key
+   ```
+
+   Su Windows (PowerShell) usa `$env:USERPROFILE\.tauri\ruckus.key` come percorso.
+2. Su GitHub → *Settings → Secrets and variables → Actions* crea due segreti:
+   - `TAURI_SIGNING_PRIVATE_KEY`: il contenuto del file `ruckus.key`;
+   - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: la password scelta.
+3. Copia il contenuto di `ruckus.key.pub` nel campo `plugins.updater.pubkey` di `src-tauri/tauri.conf.json` e fai commit.
+
+**Conserva `ruckus.key` e la password in un posto sicuro**: se le perdi, le versioni già installate non potranno più aggiornarsi da sole e andranno reinstallate a mano una volta. Non mettere mai la chiave privata nel repository.
+
+Dalla release successiva il workflow allega anche `latest.json` e le firme. Le versioni installate da quel momento in poi controllano gli aggiornamenti all'avvio (si può disattivare in *Impostazioni → Applicazione*).
+
 ## Sviluppo
 
 Serve [Rust](https://rustup.rs) (stable), [Node.js](https://nodejs.org) 22+ e su Windows i [prerequisiti di Tauri](https://v2.tauri.app/start/prerequisites/) (WebView2 c'è già su Windows 10/11, più i Build Tools di Visual Studio con «Sviluppo di applicazioni desktop con C++»).
@@ -194,7 +216,6 @@ Il mix gira nel callback del mic virtuale, senza allocazioni né lock. Ogni disp
 - [ ] Riduzione del rumore DeepFilterNet (qualità più alta, più CPU) come terza opzione
 - [ ] Riordinare gli effetti trascinandoli
 - [ ] Hosting di plugin VST
-- [ ] Voice changer (pitch)
 - [ ] Traduzione inglese dell'interfaccia
 - [ ] Firma del codice dell'installer
 - [ ] macOS

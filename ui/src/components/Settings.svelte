@@ -2,6 +2,7 @@
   import { openUrl } from "@tauri-apps/plugin-opener";
   import Themes from "./Themes.svelte";
   import { autoLabel, isLinux, micName, systemDefault } from "../lib/platform";
+  import { update, checkForUpdate, installUpdate } from "../lib/update.svelte";
   import { api, errText } from "../lib/api";
   import { app, toast, refreshDevices } from "../lib/store.svelte";
   import type { BusId } from "../lib/types";
@@ -108,6 +109,26 @@
       <button class="toggle" aria-label="Avvia all'accensione" aria-pressed={app.autostart} onclick={autostart}></button></div>
     <div class="opt"><div><b>La X nasconde nella tray</b><span class="sub">Per chiudere davvero: tasto destro sull'icona → Esci</span></div>
       <button class="toggle" aria-label="La X nasconde nella tray" aria-pressed={app.settings!.app.close_to_tray} onclick={closeToTray}></button></div>
+    <div class="opt">
+      <div><b>Aggiornamenti automatici</b><span class="sub">
+        {#if !app.updater}Attivi nella versione installata da una release (su Linux solo l'AppImage).
+        {:else if update.status === "available"}Disponibile la versione {update.version}.
+        {:else if update.status === "none"}Hai l'ultima versione.
+        {:else if update.status === "checking"}Controllo in corso…
+        {:else if update.status === "error"}Ultimo controllo non riuscito.
+        {:else}Ruckus controlla da solo all'avvio se c'è una versione nuova.{/if}
+      </span></div>
+      <div class="row">
+        {#if update.status === "available"}
+          <button class="btn accent" onclick={installUpdate}>Aggiorna</button>
+        {:else}
+          <button class="btn" disabled={!app.updater || update.status === "checking"} onclick={() => checkForUpdate(false)}>Controlla ora</button>
+        {/if}
+        <button class="toggle" aria-label="Controlla da solo all'avvio" title="Controlla da solo all'avvio" disabled={!app.updater}
+          aria-pressed={app.settings!.app.auto_update}
+          onclick={() => { const v = !app.settings!.app.auto_update; app.settings!.app.auto_update = v; api.setAutoUpdate(v); }}></button>
+      </div>
+    </div>
     <div class="opt"><div><b>Ruckus {app.version}</b><span class="sub">Software libero, licenza GPL-3.0</span></div>
       <button class="btn" onclick={() => openUrl(REPO)}>GitHub</button></div>
   </section>
@@ -117,6 +138,7 @@
 <style>
   .settings { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; align-items: start; }
   .audio { grid-row: span 2; }
+  .row { display: flex; gap: 8px; align-items: center; }
   .card { display: grid; gap: 4px; }
   .audio .opt { grid-template-columns: minmax(170px, 1fr) minmax(0, 1.5fr); }
   .audio .opt > :last-child { justify-self: end; }

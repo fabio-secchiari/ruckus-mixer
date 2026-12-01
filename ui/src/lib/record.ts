@@ -1,6 +1,7 @@
 // Registrazione di una scorciatoia: usa l'hook globale (Windows) o, in sviluppo, i tasti del browser.
 import { api, errText } from "./api";
 import { comboText, isModifier, sortCombo } from "./keys";
+import { VOICE_PRESETS } from "./fx";
 import { app, ui, toast, setRecordedHandler } from "./store.svelte";
 
 let cleanup: (() => void) | null = null;
@@ -14,6 +15,11 @@ export function actionLabel(action: string): string {
     show_window: "Apri la finestra di Ruckus",
   };
   if (fixed[action]) return fixed[action];
+  if (action === "voice:off") return "Voce normale (spegni effetto)";
+  if (action.startsWith("voice:")) {
+    const p = VOICE_PRESETS.find(([id]) => "voice:" + id === action);
+    return "Voce: " + (p ? p[1] : action.slice(6));
+  }
   const id = action.replace(/^sound:/, "");
   return app.library.sounds.find((s) => s.id === id)?.name ?? id;
 }
