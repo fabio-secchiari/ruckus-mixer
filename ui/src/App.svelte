@@ -5,6 +5,7 @@
   import Settings from "./components/Settings.svelte";
   import Compact from "./components/Compact.svelte";
   import { api } from "./lib/api";
+  import { cableLabel } from "./lib/platform";
   import { app, meters, ui, init, type View } from "./lib/store.svelte";
 
   const compact = location.hash === "#compact";
@@ -44,7 +45,7 @@
       </div>
       <div class="right">
         <button class="chip" class:bad={!vbOk} onclick={() => (ui.view = "settings")}>
-          <span class="dot"></span>{app.devices.vb_cable ? (app.status.running ? "VB-CABLE attivo" : "Audio fermo") : "VB-CABLE mancante"}
+          <span class="dot"></span>{app.devices.vb_cable ? (app.status.running ? `${cableLabel()} attivo` : "Audio fermo") : `${cableLabel()} mancante`}
         </button>
         {#if hk}
           <label class="chip">Profilo

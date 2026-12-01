@@ -2,6 +2,7 @@
 
 use serde::Serialize;
 
+#[cfg(not(target_os = "linux"))]
 use crate::mixcore::Frame;
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
@@ -154,7 +155,12 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+mod imp {
+    pub use crate::linux::{list_audio_apps, AppCapture};
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 mod imp {
     use super::*;
 
@@ -166,7 +172,7 @@ mod imp {
 
     impl AppCapture {
         pub fn start(exe: String, _tx: rtrb::Producer<Frame>) -> Self {
-            log::warn!("la cattura delle app ({exe}) funziona solo su Windows");
+            log::warn!("la cattura delle app ({exe}) non è disponibile su questo sistema");
             AppCapture
         }
     }

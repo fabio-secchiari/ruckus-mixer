@@ -88,6 +88,9 @@ const snapshot = (): Snapshot => ({
   },
   library: { root: settings.library.root, sounds, loading: false },
   hotkeys_global: false,
+  hotkeys_note: null,
+  hotkeys_can_block: true,
+  platform: "windows",
   autostart: true,
   version: "0.1.0 (anteprima)",
 });

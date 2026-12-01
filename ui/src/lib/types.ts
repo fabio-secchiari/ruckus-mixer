@@ -127,6 +127,9 @@ export interface Snapshot {
   status: EngineStatus;
   library: LibraryPayload;
   hotkeys_global: boolean;
+  hotkeys_note: string | null;
+  hotkeys_can_block: boolean;
+  platform: "windows" | "linux" | "macos" | string;
   autostart: boolean;
   version: string;
 }

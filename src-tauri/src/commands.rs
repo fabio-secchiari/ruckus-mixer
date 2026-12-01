@@ -22,6 +22,12 @@ pub struct Snapshot {
     status: EngineStatus,
     library: LibraryPayload,
     hotkeys_global: bool,
+    /// Cosa fare se le scorciatoie globali non funzionano (es. permessi su Linux).
+    hotkeys_note: Option<String>,
+    /// Si può impedire che il tasto di una scorciatoia arrivi al gioco (solo Windows).
+    hotkeys_can_block: bool,
+    /// `windows`, `linux` o `macos`.
+    platform: &'static str,
     autostart: bool,
     version: &'static str,
 }
@@ -34,6 +40,9 @@ pub fn get_snapshot(app: AppHandle, state: State<'_, AppState>) -> Snapshot {
         status: state.engine.status(),
         library: state.library_payload(),
         hotkeys_global: state.hotkeys.get().map(|h| h.is_global()).unwrap_or(false),
+        hotkeys_note: state.hotkeys.get().and_then(|h| h.note()),
+        hotkeys_can_block: state.hotkeys.get().map(|h| h.can_block()).unwrap_or(false),
+        platform: std::env::consts::OS,
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
         version: env!("CARGO_PKG_VERSION"),
     }

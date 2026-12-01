@@ -151,15 +151,17 @@
         {:else}<span class="dim mono">premi qualcosa…</span>{/if}
       </div>
       <p>Distingue destra e sinistra per Ctrl, Alt, Shift e Win, e i numeri del tastierino da quelli sopra le lettere.</p>
-      {#if !app.hotkeysGlobal}<p class="warn">Scorciatoie globali non attive: funzionano solo su Windows.</p>{/if}
+      {#if !app.hotkeysGlobal}<p class="warn">{app.hotkeysNote ?? "Scorciatoie globali non attive: funzionano solo con la finestra di Ruckus in primo piano."}</p>{/if}
     </section>
     <section class="panel card" aria-label="Comportamento">
       <span class="label">Comportamento</span>
       <div>
         <div class="opt"><div><b>Scorciatoie attive</b><span class="sub">Anche in gioco, a schermo intero</span></div>
           <button class="toggle" aria-label="Scorciatoie attive" aria-pressed={hk.options.enabled} onclick={() => setOpt({ enabled: !hk.options.enabled })}></button></div>
+        {#if app.hotkeysCanBlock}
         <div class="opt"><div><b>Non passare il tasto al gioco</b><span class="sub">Il tasto finale della scorciatoia arriva solo a Ruckus</span></div>
           <button class="toggle" aria-label="Non passare il tasto al gioco" aria-pressed={hk.options.swallow} onclick={() => setOpt({ swallow: !hk.options.swallow })}></button></div>
+        {/if}
         <div class="opt"><div><b>Modo</b><span class="sub">Sequenza: premi e rilasci Ctrl dx, poi il numero entro {(hk.options.sequence_timeout_ms / 1000).toString().replace(".", ",")} s</span></div>
           <div class="segsmall">
             <button aria-pressed={hk.options.mode === "chord"} onclick={() => setOpt({ mode: "chord" })}>Accordo</button>

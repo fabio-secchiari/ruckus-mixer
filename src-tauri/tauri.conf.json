@@ -41,14 +41,34 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"],
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
     "shortDescription": "Mixer audio con riduzione del rumore e soundboard",
     "longDescription": "Ruckus manda a Discord, ai giochi e a OBS un microfono pulito, l'audio dei programmi che scegli e i suoni della tua soundboard.",
     "copyright": "GPL-3.0-or-later",
     "category": "Music",
     "windows": {
-      "nsis": { "installMode": "currentUser" }
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "pulseaudio-utils"
+        ]
+      },
+      "rpm": {
+        "depends": [
+          "pulseaudio-utils"
+        ]
+      }
     }
   }
 }

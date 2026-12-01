@@ -16,6 +16,9 @@ export const app = $state({
   library: { root: null, sounds: [], loading: false } as LibraryPayload,
   apps: [] as AppInfo[],
   hotkeysGlobal: false,
+  hotkeysNote: null as string | null,
+  hotkeysCanBlock: false,
+  platform: "windows" as string,
   autostart: false,
   version: "",
   userThemes: [] as Theme[],
@@ -117,6 +120,9 @@ export async function init() {
     app.status = s.status;
     app.library = s.library;
     app.hotkeysGlobal = s.hotkeys_global;
+    app.hotkeysNote = s.hotkeys_note;
+    app.hotkeysCanBlock = s.hotkeys_can_block;
+    app.platform = s.platform;
     app.autostart = s.autostart;
     app.version = s.version;
     app.ready = true;

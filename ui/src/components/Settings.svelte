@@ -1,6 +1,7 @@
 <script lang="ts">
   import { openUrl } from "@tauri-apps/plugin-opener";
   import Themes from "./Themes.svelte";
+  import { autoLabel, isLinux, micName, systemDefault } from "../lib/platform";
   import { api, errText } from "../lib/api";
   import { app, toast, refreshDevices } from "../lib/store.svelte";
   import type { BusId } from "../lib/types";
@@ -43,7 +44,16 @@
         {#each app.status.problems as p}<li>{p}</li>{/each}
       </ul>
     {/if}
-    {#if !app.devices.vb_cable}
+    {#if !app.devices.vb_cable && isLinux()}
+      <div class="guide">
+        <b>Microfono virtuale non disponibile</b>
+        <p>Su Linux Ruckus lo crea da solo, ma servono PulseAudio o PipeWire (con pipewire-pulse) e i comandi <span class="mono">pactl</span> e <span class="mono">parec</span>.</p>
+        <ol>
+          <li>Rocky, Fedora: <span class="mono">sudo dnf install pulseaudio-utils</span>. Ubuntu, Debian: <span class="mono">sudo apt install pulseaudio-utils</span>.</li>
+          <li>Poi premi <i>Riavvia audio</i> qui sotto.</li>
+        </ol>
+      </div>
+    {:else if !app.devices.vb_cable}
       <div class="guide">
         <b>VB-CABLE non è installato</b>
         <p>Serve per creare il microfono virtuale che Discord e i giochi possono usare. È gratuito e non mostra popup.</p>
@@ -57,14 +67,14 @@
     <label class="opt">
       <div><b>Cuffie</b><span class="sub">Dove senti tu il mix delle cuffie</span></div>
       <select class="field" value={audio.monitor.device ?? ""} onfocus={refreshDevices} onchange={(e) => setDevice("monitor", e.currentTarget.value)}>
-        <option value="">Predefinito di Windows</option>
+        <option value="">{systemDefault()}</option>
         {#each app.devices.outputs as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
       </select>
     </label>
     <label class="opt">
-      <div><b>Mic virtuale</b><span class="sub">«CABLE Input» o «Altoparlanti (VB-Audio Virtual Cable)», non «CABLE In 16 Ch»</span></div>
+      <div><b>Mic virtuale</b><span class="sub">{isLinux() ? "«Ruckus-Mic-Virtuale», creato da Ruckus" : "«CABLE Input» o «Altoparlanti (VB-Audio Virtual Cable)»"}</span></div>
       <select class="field" value={audio.virtual_mic.device ?? ""} onfocus={refreshDevices} onchange={(e) => setDevice("virtual_mic", e.currentTarget.value)}>
-        <option value="">Automatico (VB-CABLE)</option>
+        <option value="">{autoLabel()}</option>
         {#each app.devices.outputs as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
       </select>
     </label>
@@ -85,17 +95,17 @@
   <section class="panel card" aria-label="Discord e giochi">
     <span class="label">Come usarlo in Discord, nei giochi e in OBS</span>
     <ol class="steps">
-      <li>Discord → Impostazioni → Voce e video → <b>Dispositivo di input</b>: «CABLE Output (VB-Audio Virtual Cable)».</li>
+      <li>Discord → Impostazioni → Voce e video → <b>Dispositivo di input</b>: «{micName()}».</li>
       <li>Sempre lì: spegni la <b>riduzione del rumore</b> di Discord (la fa già Ruckus) e metti la sensibilità in automatico o la modalità Push to talk.</li>
-      <li>Nei giochi (es. Rainbow Six Siege → Audio → Chat vocale) scegli lo stesso «CABLE Output» come microfono.</li>
-      <li>In OBS aggiungi una sorgente <b>Cattura ingresso audio</b> su «CABLE Output».</li>
+      <li>Nei giochi (es. Rainbow Six Siege → Audio → Chat vocale) scegli lo stesso «{micName()}» come microfono.</li>
+      <li>In OBS aggiungi una sorgente <b>{isLinux() ? "Acquisizione ingresso audio (PulseAudio)" : "Cattura ingresso audio"}</b> su «{micName()}».</li>
     </ol>
   </section>
 
   <section class="panel card" aria-label="Applicazione">
     <span class="label">Applicazione</span>
-    <div class="opt"><div><b>Avvia con Windows</b><span class="sub">Parte nascosto nella tray, pronto per le scorciatoie</span></div>
-      <button class="toggle" aria-label="Avvia con Windows" aria-pressed={app.autostart} onclick={autostart}></button></div>
+    <div class="opt"><div><b>Avvia all'accensione</b><span class="sub">Parte nascosto nella tray, pronto per le scorciatoie</span></div>
+      <button class="toggle" aria-label="Avvia all'accensione" aria-pressed={app.autostart} onclick={autostart}></button></div>
     <div class="opt"><div><b>La X nasconde nella tray</b><span class="sub">Per chiudere davvero: tasto destro sull'icona → Esci</span></div>
       <button class="toggle" aria-label="La X nasconde nella tray" aria-pressed={app.settings!.app.close_to_tray} onclick={closeToTray}></button></div>
     <div class="opt"><div><b>Ruckus {app.version}</b><span class="sub">Software libero, licenza GPL-3.0</span></div>

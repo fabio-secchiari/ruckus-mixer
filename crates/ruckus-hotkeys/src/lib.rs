@@ -7,6 +7,8 @@
 //! Su Windows si usa un hook `WH_KEYBOARD_LL`: funziona anche con un gioco a schermo intero
 //! in primo piano e distingue Ctrl destro da sinistro, cosa che `RegisterHotKey` non sa fare.
 
+#[cfg(target_os = "linux")]
+mod linux;
 mod matcher;
 #[cfg(windows)]
 mod win;
@@ -51,7 +53,7 @@ impl Default for HotkeyOptions {
     }
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub(crate) struct Shared {
     /// Matcher principale: riceve i tasti da Raw Input (affidabile, ma non può bloccare i tasti).
     pub matcher: Mutex<Matcher>,
@@ -70,6 +72,8 @@ pub struct Hotkeys {
     shared: Arc<Shared>,
     #[cfg(windows)]
     hook: Option<win::HookThread>,
+    #[cfg(target_os = "linux")]
+    evdev: linux::EvdevListener,
     _dispatch: std::thread::JoinHandle<()>,
 }
 
@@ -108,26 +112,55 @@ impl Hotkeys {
                 None
             }
         };
-        #[cfg(not(windows))]
-        log::warn!("scorciatoie globali disponibili solo su Windows");
+        #[cfg(target_os = "linux")]
+        let evdev = linux::EvdevListener::start(shared.clone());
+        #[cfg(not(any(windows, target_os = "linux")))]
+        log::warn!("scorciatoie globali non ancora disponibili su questo sistema");
         Hotkeys {
             shared,
             #[cfg(windows)]
             hook,
+            #[cfg(target_os = "linux")]
+            evdev,
             _dispatch: dispatch,
         }
     }
 
-    /// `true` se l'hook globale è attivo (solo Windows).
+    /// `true` se le scorciatoie globali sono attive.
     pub fn is_global(&self) -> bool {
         #[cfg(windows)]
         {
             self.hook.is_some()
         }
-        #[cfg(not(windows))]
+        #[cfg(target_os = "linux")]
+        {
+            self.evdev.active()
+        }
+        #[cfg(not(any(windows, target_os = "linux")))]
         {
             false
         }
+    }
+
+    /// Se le scorciatoie globali non funzionano, cosa deve fare l'utente.
+    pub fn note(&self) -> Option<String> {
+        #[cfg(target_os = "linux")]
+        {
+            self.evdev.note()
+        }
+        #[cfg(windows)]
+        {
+            self.hook.is_none().then(|| "Impossibile leggere la tastiera globale: controlla il log.".to_string())
+        }
+        #[cfg(not(any(windows, target_os = "linux")))]
+        {
+            Some("Scorciatoie globali non ancora disponibili su questo sistema.".to_string())
+        }
+    }
+
+    /// `true` se si può impedire che i tasti delle scorciatoie arrivino agli altri programmi.
+    pub fn can_block(&self) -> bool {
+        cfg!(windows)
     }
 
     pub fn set_bindings(&self, bindings: Vec<Binding>) {

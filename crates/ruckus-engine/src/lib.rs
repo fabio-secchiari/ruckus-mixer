@@ -8,6 +8,8 @@ mod appcapture;
 pub mod config;
 mod devices;
 mod engine;
+#[cfg(target_os = "linux")]
+pub mod linux;
 mod mixcore;
 pub mod soundboard;
 #[cfg(windows)]

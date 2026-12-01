@@ -25,3 +25,8 @@ windows = { version = "0.62", features = ["Win32_System_Threading"] }
 
 [dev-dependencies]
 serde_json.workspace = true
+
+# Su Linux parliamo con PulseAudio (o PipeWire tramite pipewire-pulse): si vedono i singoli dispositivi
+# e i "monitor" per catturare l'audio di sistema. Il client è in Rust puro, niente librerie C.
+[target.'cfg(target_os = "linux")'.dependencies]
+cpal = { version = "0.18", features = ["realtime", "pulseaudio"] }

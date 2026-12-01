@@ -2,12 +2,12 @@
 
 <h1 align="center">Ruckus</h1>
 
-<p align="center"><b>Il mixer audio per Windows che manda a Discord, ai giochi e a OBS un microfono pulito, l'audio dei programmi che scegli e la tua soundboard.</b><br>
+<p align="center"><b>Il mixer audio per Windows e Linux che manda a Discord, ai giochi e a OBS un microfono pulito, l'audio dei programmi che scegli e la tua soundboard.</b><br>
 Open source, gratuito, senza popup di licenza.</p>
 
 <p align="center"><img src="docs/screenshot.png" alt="Il mixer di Ruckus: ingressi Microfono, Brave e Soundboard, uscite Cuffie e Mic virtuale, catena di effetti del microfono" width="900"></p>
 
-> **In English:** Ruckus is a free, open-source (GPL-3.0) audio mixer for Windows. It's a lightweight alternative to Voicemeeter, built in Rust + Tauri. You get RNNoise noise suppression, a gate, EQ, a compressor and a limiter. It can capture a single app's audio, and it has a built-in soundboard with fully customizable global hotkeys that also work in-game. It sends everything to a virtual mic through VB-CABLE. The UI is Italian for now; translations are welcome.
+> **In English:** Ruckus is a free, open-source (GPL-3.0) audio mixer for Windows and Linux. It's a lightweight alternative to Voicemeeter, built in Rust + Tauri. You get RNNoise noise suppression, a gate, EQ, a compressor and a limiter. It can capture a single app's audio, and it has a built-in soundboard with fully customizable global hotkeys that also work in-game. It sends everything to a virtual mic (VB-CABLE on Windows, a PulseAudio/PipeWire device it creates itself on Linux). The UI is Italian for now; translations are welcome.
 
 ---
 
@@ -24,7 +24,7 @@ Open source, gratuito, senza popup di licenza.</p>
 - **Temi**: cinque integrati (anche uno chiaro) e temi tuoi da file `.json`, come su Discord. Formato in [docs/TEMI.md](docs/TEMI.md).
 - **Vista compatta** sempre in primo piano, **avvio con Windows** nascosto nella tray.
 
-## Installazione
+## Installazione su Windows
 
 ### 1. VB-CABLE (una volta sola)
 
@@ -59,6 +59,27 @@ Scarica l'installer `.exe` dalla pagina [Releases](https://github.com/fabio-secc
   - Lascia la sensibilità in automatico o usa il Push to talk.
 - **Giochi** (es. Rainbow Six Siege → Opzioni → Audio → Chat vocale): stesso `CABLE Output` come microfono.
 - **OBS**: aggiungi una sorgente *Cattura ingresso audio* su `CABLE Output`.
+
+## Installazione su Linux (anteprima)
+
+Su Linux non serve VB-CABLE: Ruckus crea da solo il microfono virtuale **«Ruckus-Microfono»** usando PulseAudio o PipeWire.
+
+**Requisiti**
+- PipeWire (con `pipewire-pulse`) oppure PulseAudio: è il default su Rocky/RHEL 9, Fedora, Ubuntu 22.04+.
+- I comandi `pactl` e `parec`, pacchetto `pulseaudio-utils`. Funzionano anche con PipeWire.
+- WebKitGTK 4.1: serve a Tauri 2, quindi **Rocky/RHEL 8 non sono supportati**. Rocky 9 o successivi sì.
+
+**Installazione**: scarica `.rpm`, `.deb` o `.AppImage` dalla pagina [Releases](https://github.com/fabio-secchiari/ruckus-mixer/releases), oppure compila dai sorgenti (vedi [Sviluppo](#sviluppo)).
+
+**Scorciatoie globali**: su Linux Ruckus legge la tastiera da `/dev/input`. Funziona anche su Wayland e con i giochi a schermo intero, ma l'utente deve poter leggere quei dispositivi:
+
+```bash
+sudo usermod -aG input $USER
+```
+
+Poi esci e rientra dalla sessione. Attenzione: ogni programma che avvii col tuo utente potrà leggere la tastiera. Su Linux il tasto della scorciatoia arriva comunque anche al gioco (non si può bloccare).
+
+**Discord, giochi, OBS**: come microfono scegli **Ruckus-Microfono**. Su GNOME l'icona nella tray compare solo con l'estensione *AppIndicator*.
 
 ## Uso
 
@@ -118,7 +139,23 @@ Costruisce l'installer in `target/release/bundle/`:
 npm run tauri build
 ```
 
-Test di DSP, motore e scorciatoie (girano anche su Linux, che richiede `libasound2-dev`):
+Su Linux servono anche le librerie di WebKitGTK. Su Rocky 9 / RHEL 9 servono i repository CRB ed EPEL:
+
+```bash
+sudo dnf config-manager --set-enabled crb && sudo dnf install -y epel-release
+```
+
+```bash
+sudo dnf install -y webkit2gtk4.1-devel openssl-devel curl wget file libappindicator-gtk3-devel librsvg2-devel alsa-lib-devel pulseaudio-utils && sudo dnf group install -y "Development Tools"
+```
+
+Su Ubuntu/Debian:
+
+```bash
+sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev pulseaudio-utils build-essential
+```
+
+Test di DSP, motore e scorciatoie:
 
 ```bash
 cargo test -p ruckus-dsp -p ruckus-engine -p ruckus-hotkeys
@@ -160,6 +197,8 @@ Il mix gira nel callback del mic virtuale, senza allocazioni né lock. Ogni disp
 - [ ] Voice changer (pitch)
 - [ ] Traduzione inglese dell'interfaccia
 - [ ] Firma del codice dell'installer
+- [ ] macOS
+- [ ] Linux: bloccare i tasti delle scorciatoie (oggi arrivano anche al gioco)
 
 ## Licenza
 

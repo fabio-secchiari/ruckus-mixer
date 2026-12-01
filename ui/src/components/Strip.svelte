@@ -3,6 +3,7 @@
   import Meter from "./Meter.svelte";
   import { pos } from "./scale";
   import { FX, fmtDb } from "../lib/fx";
+  import { autoLabel, micShort, systemDefault } from "../lib/platform";
   import { api, throttle, errText } from "../lib/api";
   import { app, meters, ui, toast, refreshApps, busKey } from "../lib/store.svelte";
   import type { BusId, InputStrip, OutputBus, Routes } from "../lib/types";
@@ -71,7 +72,7 @@
     : "Ingresso",
   );
   const note = $derived(
-    props.bus === "virtual_mic" ? "In Discord e nei giochi: «CABLE Output»."
+    props.bus === "virtual_mic" ? `In Discord e nei giochi: «${micShort()}».`
     : props.bus === "monitor" ? "Quello che senti tu."
     : props.strip?.source.type === "app" ? "Solo il suono di quel programma."
     : props.strip?.source.type === "soundboard" ? "I tuoi suoni, a volume uniforme."
@@ -105,7 +106,7 @@
     {:else}
       {@const list = props.strip?.source.type === "device" ? app.devices.inputs : app.devices.outputs}
       <select class="dev" aria-label="Dispositivo di {data.name}" value={sourceValue} onchange={(e) => changeSource(e.currentTarget.value)}>
-        <option value="">{props.bus === "virtual_mic" ? "Automatico (VB-CABLE)" : "Predefinito di Windows"}</option>
+        <option value="">{props.bus === "virtual_mic" ? autoLabel() : systemDefault()}</option>
         {#each list as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
       </select>
     {/if}

@@ -19,6 +19,15 @@ pub struct DeviceList {
     pub vb_cable: Option<DeviceInfo>,
 }
 
+/// L'host audio: su Linux PulseAudio (funziona anche con PipeWire), altrimenti quello predefinito.
+pub(crate) fn host() -> cpal::Host {
+    #[cfg(target_os = "linux")]
+    if let Ok(h) = cpal::host_from_id(cpal::HostId::PulseAudio) {
+        return h;
+    }
+    cpal::default_host()
+}
+
 /// Riconosce l'ingresso di VB-CABLE (anche A/B) tra i dispositivi di riproduzione, senza confonderlo con Voicemeeter.
 /// Le versioni recenti del driver lo chiamano «CABLE Input» oppure «Altoparlanti/Speakers (VB-Audio Virtual Cable)»,
 /// e aggiungono «CABLE In 16 Ch»: vanno bene tutti, ma [`vb_cable_rank`] preferisce quello stereo.
@@ -29,8 +38,12 @@ pub fn is_vb_cable(name: &str) -> bool {
 /// Più basso = preferito.
 fn vb_cable_rank(name: &str) -> Option<u8> {
     let n = name.to_lowercase();
-    if n.contains("voicemeeter") || n.starts_with("cable output") {
+    if n.contains("voicemeeter") || n.starts_with("cable output") || n.starts_with("monitor of") {
         return None;
+    }
+    // Il dispositivo che Ruckus crea da solo su Linux, e BlackHole su macOS.
+    if n.contains("ruckus-mic-virtuale") || n.starts_with("blackhole") {
+        return Some(0);
     }
     let is_cable = n.contains("vb-audio virtual cable") || n.contains("vb-audio cable") || (n.contains("cable") && n.contains("input"));
     match (is_cable, n.contains("16 ch")) {
@@ -51,7 +64,7 @@ fn info(d: &cpal::Device, default_id: &Option<String>) -> Option<DeviceInfo> {
 }
 
 pub fn list_devices() -> DeviceList {
-    let host = cpal::default_host();
+    let host = host();
     let def_in = host.default_input_device().and_then(|d| d.id().ok()).map(|i| i.to_string());
     let def_out = host.default_output_device().and_then(|d| d.id().ok()).map(|i| i.to_string());
     let inputs: Vec<_> = host.input_devices().map(|it| it.filter_map(|d| info(&d, &def_in)).collect()).unwrap_or_default();
@@ -75,7 +88,7 @@ fn by_id(devices: impl Iterator<Item = cpal::Device>, id: &str) -> Option<cpal::
 }
 
 pub(crate) fn find_input(id: Option<&str>) -> Option<cpal::Device> {
-    let host = cpal::default_host();
+    let host = host();
     match id {
         Some(id) => by_id(host.input_devices().ok()?, id),
         None => host.default_input_device(),
@@ -83,7 +96,7 @@ pub(crate) fn find_input(id: Option<&str>) -> Option<cpal::Device> {
 }
 
 pub(crate) fn find_output(id: Option<&str>) -> Option<cpal::Device> {
-    let host = cpal::default_host();
+    let host = host();
     match id {
         Some(id) => by_id(host.output_devices().ok()?, id),
         None => host.default_output_device(),
@@ -95,7 +108,7 @@ pub(crate) fn find_virtual_mic(id: Option<&str>) -> Option<cpal::Device> {
     if let Some(id) = id {
         return find_output(Some(id));
     }
-    let host = cpal::default_host();
+    let host = host();
     host.output_devices().ok()?.find(|d| d.description().map(|x| is_vb_cable(x.name())).unwrap_or(false))
 }
 
@@ -124,6 +137,9 @@ mod tests {
         assert!(!is_vb_cable("VoiceMeeter Aux Input (VB-Audio VoiceMeeter AUX VAIO)"));
         assert!(!is_vb_cable("VoiceMeeter Input (VB-Audio VoiceMeeter VAIO)"));
         assert!(!is_vb_cable("Altoparlanti (Logitech G432 Gaming Headset)"));
+        assert!(is_vb_cable("Ruckus-Mic-Virtuale"));
+        assert!(!is_vb_cable("Monitor of Ruckus-Mic-Virtuale"));
+        assert!(!is_vb_cable("Ruckus-Microfono"));
     }
 
     #[test]

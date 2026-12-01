@@ -328,7 +328,7 @@ fn open_input_stream(device: &cpal::Device, loopback: bool, tx: rtrb::Producer<F
     let cfg = if loopback { device.default_output_config() } else { device.default_input_config() }.map_err(|e| e.to_string())?;
     let rate = cfg.sample_rate();
     let channels = cfg.channels() as usize;
-    let stream_cfg = cpal::StreamConfig { channels: cfg.channels(), sample_rate: rate, buffer_size: cpal::BufferSize::Default };
+    let stream_cfg = cpal::StreamConfig { channels: cfg.channels(), sample_rate: rate, buffer_size: buffer_size(rate) };
     let sh = shared.clone();
     let err = move |e: cpal::Error| on_stream_error(&sh, e);
     let stream = match cfg.sample_format() {
@@ -371,6 +371,16 @@ fn open_input_stream(device: &cpal::Device, loopback: bool, tx: rtrb::Producer<F
     Ok((stream, rate))
 }
 
+/// Dimensione dei buffer dei dispositivi. Su Linux (PulseAudio/PipeWire) va chiesta esplicitamente:
+/// il default è di circa 2 secondi e il mix andrebbe a scatti. Altrove decide il sistema.
+fn buffer_size(rate: u32) -> cpal::BufferSize {
+    if cfg!(target_os = "linux") {
+        cpal::BufferSize::Fixed(rate / 100) // 10 ms
+    } else {
+        cpal::BufferSize::Default
+    }
+}
+
 fn on_stream_error(shared: &Shared, e: cpal::Error) {
     match e.kind() {
         cpal::ErrorKind::Xrun => {}
@@ -398,7 +408,17 @@ fn build(cfg: &EngineConfig, shared: &Arc<Shared>, skip_virtual: bool) -> (Runni
         let input = match &s.source {
             InputSource::Soundboard => StripInput::Soundboard,
             InputSource::Device { device } | InputSource::Loopback { device } => {
-                let loopback = matches!(s.source, InputSource::Loopback { .. });
+                let is_loopback = matches!(s.source, InputSource::Loopback { .. });
+                // Su Windows il loopback si apre sul dispositivo di uscita (WASAPI);
+                // su Linux si registra dalla sorgente "monitor" di quell'uscita.
+                let loopback = is_loopback && cfg!(windows);
+                #[cfg(target_os = "linux")]
+                let dev = if is_loopback {
+                    crate::linux::monitor_of(device.as_deref()).and_then(|m| find_input(Some(&m)))
+                } else {
+                    find_input(device.as_deref())
+                };
+                #[cfg(not(target_os = "linux"))]
                 let dev = if loopback { find_output(device.as_deref()) } else { find_input(device.as_deref()) };
                 match dev {
                     None => {
@@ -449,13 +469,23 @@ fn build(cfg: &EngineConfig, shared: &Arc<Shared>, skip_virtual: bool) -> (Runni
         log::info!("dispositivi di riproduzione: {}", names(&list.outputs));
         log::info!("dispositivi di registrazione: {}", names(&list.inputs));
     }
+    #[cfg(target_os = "linux")]
+    if !skip_virtual && cfg.virtual_mic.device.is_none() {
+        if let Err(e) = crate::linux::ensure_virtual_mic() {
+            status.problems.push(format!("Impossibile creare il microfono virtuale: {e}"));
+        }
+    }
     let virt = if skip_virtual { None } else { find_virtual_mic(cfg.virtual_mic.device.as_deref()) };
     let mut mon = find_output(cfg.monitor.device.as_deref());
     if virt.is_none() {
         status.problems.push(if cfg.virtual_mic.device.is_some() {
             "Mic virtuale: il dispositivo scelto non c'è più".into()
         } else {
-            "VB-CABLE non trovato: installalo per mandare l'audio a Discord e ai giochi".into()
+            if cfg!(windows) {
+                "VB-CABLE non trovato: installalo per mandare l'audio a Discord e ai giochi".into()
+            } else {
+                "Microfono virtuale non trovato: serve PulseAudio o PipeWire con pulseaudio-utils".into()
+            }
         });
     }
     if let (Some(v), Some(m)) = (&virt, &mon) {
@@ -644,7 +674,7 @@ where
     let mut tries: Vec<(u16, cpal::SampleFormat)> = vec![(2.min(native), cpal::SampleFormat::F32), (native, def.sample_format())];
     tries.dedup();
     for (channels, format) in tries {
-        let cfg = cpal::StreamConfig { channels, sample_rate: rate, buffer_size: cpal::BufferSize::Default };
+        let cfg = cpal::StreamConfig { channels, sample_rate: rate, buffer_size: buffer_size(rate) };
         match build_output(device, cfg, format, f.clone(), shared) {
             Ok(stream) => {
                 stream.play().map_err(|e| e.to_string())?;
