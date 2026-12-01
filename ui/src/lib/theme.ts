@@ -62,6 +62,54 @@ export const BUILTIN: Theme[] = [
     },
   },
   {
+    id: "builtin:glitch", name: "Glitch", author: "Ruckus", scheme: "dark",
+    description: "Nero, magenta e ciano con righe di scansione e glitch, ispirato a DedSec di Watch Dogs.",
+    colors: {
+      bg: "#050507", panel: "#0b0b10", panel2: "#121219", well: "#000000", line: "#24242f", line2: "#3a3a4a",
+      fg: "#f0f0f5", muted: "#a3a3b8", dim: "#66667a", accent: "#ff1f8f", accentInk: "#000000", ok: "#19f0ff", warn: "#ffe600", hot: "#ff2d4b",
+      ledOff: "#15151d", capTop: "#1d1d27", capBottom: "#0b0b10", capBorder: "#ff1f8f", knob: "#0b0b10", knobBorder: "#19f0ff",
+    },
+    fonts: { display: '"JetBrains Mono Variable", ui-monospace, Consolas, monospace' },
+    radius: 0,
+    css: `
+/* Righe di scansione e un velo di griglia, come un terminale. */
+body {
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.028) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at 20% 0%, rgba(255,31,143,0.10), transparent 55%),
+    radial-gradient(ellipse at 100% 100%, rgba(25,240,255,0.08), transparent 50%) !important;
+  background-attachment: fixed !important;
+}
+::selection { background: #ff1f8f; color: #000; }
+/* Angoli tagliati. */
+.panel, .top, .strip, .pedal, .pad, .tile, .theme {
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+}
+/* Titoli con lo sdoppiamento magenta/ciano. */
+.name, h2, h3, .summary, .selname {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  text-shadow: 2px 0 rgba(255,31,143,0.85), -2px 0 rgba(25,240,255,0.85);
+}
+.name { animation: ruckus-glitch 5s steps(1) infinite; }
+@keyframes ruckus-glitch {
+  0%, 92%, 100% { transform: none; text-shadow: 2px 0 rgba(255,31,143,0.85), -2px 0 rgba(25,240,255,0.85); }
+  93% { transform: translateX(2px) skewX(-8deg); text-shadow: -3px 0 #ff1f8f, 3px 0 #19f0ff; }
+  95% { transform: translateX(-2px); clip-path: inset(30% 0 40% 0); }
+  97% { transform: none; text-shadow: 4px 0 #19f0ff, -4px 0 #ff1f8f; }
+}
+/* Schede e pulsanti attivi pieni, come un'interfaccia da hacker. */
+.tab[aria-selected="true"], .channels button[aria-pressed="true"], .tabs button[aria-selected="true"] {
+  background: #ff1f8f !important; color: #000 !important; box-shadow: none !important;
+}
+.btn { letter-spacing: 0.14em; }
+.btn:hover:not(:disabled) { border-color: #19f0ff !important; color: #19f0ff !important; }
+kbd { border-color: #19f0ff !important; color: #19f0ff !important; }
+.label { color: #19f0ff !important; }
+.status { color: #ff1f8f !important; }
+`,
+  },
+  {
     id: "builtin:alto-contrasto", name: "Alto contrasto", author: "Ruckus", scheme: "dark", description: "Massima leggibilità.",
     colors: {
       bg: "#000000", panel: "#0b0b0b", panel2: "#161616", well: "#000000", line: "#5c5c5c", line2: "#8c8c8c",

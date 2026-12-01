@@ -3,6 +3,7 @@
   import Soundboard from "./components/Soundboard.svelte";
   import Hotkeys from "./components/Hotkeys.svelte";
   import Settings from "./components/Settings.svelte";
+  import Voice from "./components/Voice.svelte";
   import Compact from "./components/Compact.svelte";
   import { api } from "./lib/api";
   import { cableLabel } from "./lib/platform";
@@ -17,6 +18,7 @@
 
   const TABS: [View, string][] = [
     ["mixer", "Mixer"],
+    ["voice", "Voce"],
     ["board", "Soundboard"],
     ["keys", "Scorciatoie"],
     ["settings", "Impostazioni"],
@@ -75,6 +77,8 @@
         <p class="dim">Avvio…</p>
       {:else if ui.view === "mixer"}
         <Mixer />
+      {:else if ui.view === "voice"}
+        <Voice />
       {:else if ui.view === "board"}
         <Soundboard />
       {:else if ui.view === "keys"}

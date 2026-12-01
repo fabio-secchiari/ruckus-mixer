@@ -3,7 +3,7 @@ import { api } from "./api";
 import { BUILTIN, applyTheme, parseTheme, type Theme } from "./theme";
 import type { AppInfo, BusId, DeviceList, EngineStatus, HotkeyEvent, LibraryPayload, MetersPayload, Settings } from "./types";
 
-export type View = "mixer" | "board" | "keys" | "settings";
+export type View = "mixer" | "voice" | "board" | "keys" | "settings";
 /** Canale selezionato nel rack effetti: id di un ingresso oppure `bus:monitor` / `bus:virtual_mic`. */
 export type Selection = string;
 

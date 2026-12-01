@@ -161,13 +161,13 @@ pub fn add_input(state: State<'_, AppState>, kind: String) -> R<String> {
             "App",
             InputSource::App { exe: None },
             false,
-            vec![FxSlot::new(false, FxParams::Ducking { depth_db: -12.0 }), ruckus_engine::config::eq_flat()],
+            vec![ruckus_engine::config::voice_off(), FxSlot::new(false, FxParams::Ducking { depth_db: -12.0 }), ruckus_engine::config::eq_flat()],
         ),
         "loopback" => (
             "Audio di sistema",
             InputSource::Loopback { device: None },
             false,
-            vec![FxSlot::new(false, FxParams::Ducking { depth_db: -12.0 }), ruckus_engine::config::eq_flat()],
+            vec![ruckus_engine::config::voice_off(), FxSlot::new(false, FxParams::Ducking { depth_db: -12.0 }), ruckus_engine::config::eq_flat()],
         ),
         _ => return Err("tipo di ingresso sconosciuto".into()),
     };

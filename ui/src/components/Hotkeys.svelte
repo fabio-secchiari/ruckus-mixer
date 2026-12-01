@@ -4,13 +4,16 @@
   import { app, ui, toast } from "../lib/store.svelte";
   import { actionLabel, startRecording, stopRecording } from "../lib/record";
   import { keyName, sortCombo } from "../lib/keys";
-  import { VOICE_PRESETS } from "../lib/fx";
+  import { VOICE_GROUPS } from "../lib/fx";
   import type { HotkeyOptions } from "../lib/types";
 
   const hk = $derived(app.settings!.hotkeys);
   const profile = $derived(hk.profiles.find((p) => p.id === hk.active) ?? hk.profiles[0]);
   const GENERAL = ["stop_all", "mute_mic", "toggle_compact", "next_profile", "show_window"];
-  const VOICE_ACTIONS = ["voice:off", ...VOICE_PRESETS.map(([p]) => "voice:" + p)];
+  const VOICE_ACTIONS = [
+    "voice:off",
+    ...VOICE_GROUPS.flatMap((g) => g.options.filter((o) => o.id !== g.none).map((o) => `voice:${g.key}:${o.id}`)),
+  ];
   const SUBS: Record<string, string> = {
     mute_mic: "on/off, anche dal menu della tray",
     toggle_compact: "una finestrella con i pad sopra le altre",

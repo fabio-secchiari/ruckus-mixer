@@ -19,5 +19,5 @@ pub use appcapture::{list_audio_apps, AppInfo};
 pub use config::{BusId, EngineConfig, InputSource, InputStrip, OutputBus, Routes, Sends};
 pub use devices::{is_vb_cable, list_devices, DeviceInfo, DeviceList};
 pub use engine::{Engine, EngineStatus, MeterSnapshot, StripMeter};
-pub use ruckus_dsp::{DenoiseMode, FxKind, FxParams, FxSlot, VoicePreset};
+pub use ruckus_dsp::{DenoiseMode, FxKind, FxParams, FxSlot, VoiceColor, VoicePreset, VoiceSettings, VoiceSpace, VoiceTone, VoiceVocoder};
 pub use soundboard::{sound_key, PlayMode, SoundInfo};

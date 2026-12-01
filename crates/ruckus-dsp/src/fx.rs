@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::biquad::{Coeffs, State};
 use crate::util::{db_to_lin, lin_to_db, time_coeff};
-use crate::voice::{VoiceFx, VoicePreset};
+use crate::voice::{VoiceColor, VoiceFx, VoicePreset, VoiceSettings, VoiceSpace, VoiceTone, VoiceVocoder};
 use crate::SAMPLE_RATE;
 
 const SR: f32 = SAMPLE_RATE as f32;
@@ -67,9 +67,19 @@ pub enum FxParams {
     },
     /// Trasformazione della voce (voice mod). `mix` 0..100, `pitch` in semitoni per il preset personalizzato.
     Voice {
-        preset: VoicePreset,
+        #[serde(default)]
+        tone: VoiceTone,
+        #[serde(default)]
+        vocoder: VoiceVocoder,
+        #[serde(default)]
+        color: VoiceColor,
+        #[serde(default)]
+        space: VoiceSpace,
         mix: f32,
         pitch: f32,
+        /// Solo per leggere le impostazioni della prima versione; non viene più salvato.
+        #[serde(default, skip_serializing)]
+        preset: Option<VoicePreset>,
     },
 }
 
@@ -100,7 +110,22 @@ impl FxParams {
             FxParams::Ducking { depth_db } => FxParams::Ducking { depth_db: depth_db.clamp(-40.0, 0.0) },
             FxParams::Normalize { target_lufs } => FxParams::Normalize { target_lufs: target_lufs.clamp(-36.0, -6.0) },
             FxParams::Limiter { ceiling_db } => FxParams::Limiter { ceiling_db: ceiling_db.clamp(-24.0, 0.0) },
-            FxParams::Voice { preset, mix, pitch } => FxParams::Voice { preset, mix: mix.clamp(0.0, 100.0), pitch: pitch.clamp(-12.0, 12.0) },
+            FxParams::Voice { tone, vocoder, color, space, mix, pitch, preset } => {
+                // Impostazioni vecchie: un preset solo -> gruppi.
+                let v = match preset {
+                    Some(p) => p.to_settings(),
+                    None => VoiceSettings { tone, vocoder, color, space },
+                };
+                FxParams::Voice {
+                    tone: v.tone,
+                    vocoder: v.vocoder,
+                    color: v.color,
+                    space: v.space,
+                    mix: mix.clamp(0.0, 100.0),
+                    pitch: pitch.clamp(-12.0, 12.0),
+                    preset: None,
+                }
+            }
             p @ FxParams::Denoise { .. } => p,
         }
     }
@@ -445,7 +470,9 @@ impl Processor {
             FxParams::Ducking { depth_db } => Processor::Ducking(Ducker::new(depth_db)),
             FxParams::Normalize { .. } => Processor::Normalize,
             FxParams::Limiter { ceiling_db } => Processor::Limiter(Limiter::new(ceiling_db)),
-            FxParams::Voice { preset, mix, pitch } => Processor::Voice(Box::new(VoiceFx::new(preset, mix, pitch))),
+            FxParams::Voice { tone, vocoder, color, space, mix, pitch, .. } => {
+                Processor::Voice(Box::new(VoiceFx::new(VoiceSettings { tone, vocoder, color, space }, mix, pitch)))
+            }
         }
     }
 
@@ -459,7 +486,9 @@ impl Processor {
             (Processor::Ducking(d), FxParams::Ducking { depth_db }) => d.set(depth_db),
             (Processor::Normalize, FxParams::Normalize { .. }) => {}
             (Processor::Limiter(l), FxParams::Limiter { ceiling_db }) => l.set(ceiling_db),
-            (Processor::Voice(v), FxParams::Voice { preset, mix, pitch }) => v.set(preset, mix, pitch),
+            (Processor::Voice(v), FxParams::Voice { tone, vocoder, color, space, mix, pitch, .. }) => {
+                v.set(VoiceSettings { tone, vocoder, color, space }, mix, pitch)
+            }
             _ => return false,
         }
         true
@@ -615,6 +644,15 @@ mod tests {
         let out = run(&mut c, &sine(60.0, 0.1, 48_000), Sidechain::default());
         let gain = lin_to_db(peak(&out[24_000..]) / 0.1);
         assert!(gain > 7.0 && gain < 10.0, "guadagno a 60 Hz: {gain}");
+    }
+
+    #[test]
+    fn old_voice_preset_is_converted() {
+        let old: FxSlot = serde_json::from_str(r#"{"on":true,"kind":"voice","preset":"tetris","mix":80.0,"pitch":0.0}"#).unwrap();
+        let FxParams::Voice { vocoder, tone, preset, mix, .. } = old.params.clamped() else { panic!() };
+        assert_eq!((vocoder, tone, preset, mix), (VoiceVocoder::Tetris, VoiceTone::Normale, None, 80.0));
+        let j = serde_json::to_string(&FxSlot::new(true, old.params.clamped())).unwrap();
+        assert!(!j.contains("preset") && j.contains(r#""vocoder":"tetris""#), "{j}");
     }
 
     #[test]

@@ -20,10 +20,10 @@ Open source, gratuito, senza popup di licenza.</p>
 - **Due uscite**: *Cuffie* (quello che senti tu) e *Mic virtuale* (quello che sentono gli altri). Ogni ingresso sceglie dove andare.
 - **Ducking**: abbassa la musica mentre parli. Si può spegnere se lo scopo è proprio coprire gli altri.
 - **Limiter sul mic virtuale**: in chat nessuno si ritrova le orecchie rotte.
-- **Voce trasformata** (stile voice mod): voce femminile o maschile, scoiattolo, demone, robot, alieno, radio, caverna, eco, e due vocoder: **Tetris** (canti la melodia di Korobeiniki mentre parli) e **Coro gangster**. Si cambia anche con le scorciatoie.
+- **Voce trasformata** (stile voice mod), nella scheda *Voce*, combinabile e applicabile a qualsiasi ingresso (anche app e soundboard): **Autotune** che funziona anche parlando, voce grave o da demone, vocoder **Robot**, **Tetris** (canti Korobeiniki mentre parli) e **Coro gangster**, colore **Radio** o **Alieno**, **Eco** e **Caverna**. Ogni effetto ha la sua scorciatoia.
 - **Aggiornamenti automatici** dalla pagina Releases (Windows e AppImage).
 - **Spam dei suoni**: ogni pressione fa partire una nuova copia che si sovrappone alle altre (fino a 32 insieme).
-- **Temi**: cinque integrati (anche uno chiaro) e temi tuoi da file `.json`, come su Discord. Formato in [docs/TEMI.md](docs/TEMI.md).
+- **Temi**: sei integrati (anche uno chiaro e «Glitch», in stile DedSec) e temi tuoi da file `.json`, come su Discord. Formato in [docs/TEMI.md](docs/TEMI.md).
 - **Vista compatta** sempre in primo piano, **avvio con Windows** nascosto nella tray.
 
 ## Installazione su Windows

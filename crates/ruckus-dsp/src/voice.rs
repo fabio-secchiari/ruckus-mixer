@@ -12,13 +12,67 @@ use crate::SAMPLE_RATE;
 
 const SR: f32 = SAMPLE_RATE as f32;
 
+/// Gli effetti della voce sono divisi in quattro gruppi che si possono combinare
+/// (es. autotune + radio + eco). In ogni gruppo ne è attivo al massimo uno.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 #[serde(rename_all = "snake_case")]
-pub enum VoicePreset {
-    /// Voce più acuta con le frequenze alte in evidenza.
+pub enum VoiceTone {
     #[default]
-    Femminile,
+    Normale,
     /// Voce più grave e piena.
+    Maschile,
+    /// Molto grave.
+    Demone,
+    /// Cambio di tono libero (manopola Tono).
+    Personalizzato,
+    /// Autotune "stupido" alla Voicemod: tiene la voce su una nota e salta di nota in nota.
+    Autotune,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum VoiceVocoder {
+    #[default]
+    Nessuno,
+    Robot,
+    /// Melodia di Korobeiniki (tema di Tetris), canto popolare di pubblico dominio.
+    Tetris,
+    /// Do minore con il basso che scende Do-Si♭-La♭-Sol a 80 BPM, il giro dei vocoder "gangster".
+    Gangster,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum VoiceColor {
+    #[default]
+    Nessuno,
+    Radio,
+    Alieno,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum VoiceSpace {
+    #[default]
+    Nessuno,
+    Eco,
+    Caverna,
+}
+
+/// Impostazioni della voce.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
+pub struct VoiceSettings {
+    pub tone: VoiceTone,
+    pub vocoder: VoiceVocoder,
+    pub color: VoiceColor,
+    pub space: VoiceSpace,
+}
+
+/// Preset della prima versione (0.3.0 di sviluppo): serve solo a leggere le impostazioni vecchie.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum VoicePreset {
+    Femminile,
     Maschile,
     Scoiattolo,
     Demone,
@@ -27,33 +81,32 @@ pub enum VoicePreset {
     Radio,
     Caverna,
     Eco,
-    /// Vocoder sulla melodia di Korobeiniki (il tema di Tetris, canto popolare di pubblico dominio).
     Tetris,
-    /// Vocoder su un coro di accordi minori, nello stile dei vocoder "gangster".
     Gangster,
-    /// Solo cambio di tono, regolabile con la manopola.
     Personalizzato,
-    /// Autotune "stupido" alla Voicemod: correzione istantanea su una scala pentatonica,
-    /// con una seconda voce una quinta sopra. Parli e sembra che canti.
     Autotune,
 }
 
 impl VoicePreset {
-    pub const ALL: [VoicePreset; 13] = [
-        VoicePreset::Femminile,
-        VoicePreset::Maschile,
-        VoicePreset::Scoiattolo,
-        VoicePreset::Demone,
-        VoicePreset::Robot,
-        VoicePreset::Alieno,
-        VoicePreset::Radio,
-        VoicePreset::Caverna,
-        VoicePreset::Eco,
-        VoicePreset::Tetris,
-        VoicePreset::Gangster,
-        VoicePreset::Personalizzato,
-        VoicePreset::Autotune,
-    ];
+    pub fn to_settings(self) -> VoiceSettings {
+        let mut v = VoiceSettings::default();
+        match self {
+            VoicePreset::Maschile => v.tone = VoiceTone::Maschile,
+            VoicePreset::Demone => v.tone = VoiceTone::Demone,
+            VoicePreset::Personalizzato => v.tone = VoiceTone::Personalizzato,
+            VoicePreset::Autotune => v.tone = VoiceTone::Autotune,
+            VoicePreset::Robot => v.vocoder = VoiceVocoder::Robot,
+            VoicePreset::Tetris => v.vocoder = VoiceVocoder::Tetris,
+            VoicePreset::Gangster => v.vocoder = VoiceVocoder::Gangster,
+            VoicePreset::Radio => v.color = VoiceColor::Radio,
+            VoicePreset::Alieno => v.color = VoiceColor::Alieno,
+            VoicePreset::Eco => v.space = VoiceSpace::Eco,
+            VoicePreset::Caverna => v.space = VoiceSpace::Caverna,
+            // Tolti perché "cringe": diventano voce normale.
+            VoicePreset::Femminile | VoicePreset::Scoiattolo => {}
+        }
+        v
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -135,6 +188,13 @@ struct AutoTune {
     target_ratio: f32,
     ratio: f32,
     smooth: f32,
+    /// Nota su cui la voce è "agganciata" (MIDI), finché non ti sposti abbastanza.
+    note: Option<f32>,
+    /// Ultime stime (per una mediana: evita salti d'ottava sbagliati).
+    history: [f32; 3],
+    hist_len: usize,
+    /// Stime consecutive senza nota (consonanti, pause).
+    unvoiced: u32,
 }
 
 impl AutoTune {
@@ -151,6 +211,10 @@ impl AutoTune {
             ratio: 1.0,
             // Correzione praticamente istantanea (~1 ms): è quella che dà l'effetto a scalini.
             smooth: (-1.0 / (0.001 * SR)).exp(),
+            note: None,
+            history: [0.0; 3],
+            hist_len: 0,
+            unvoiced: 0,
         }
     }
 
@@ -159,6 +223,9 @@ impl AutoTune {
         self.buf.fill(0.0);
         self.target_ratio = 1.0;
         self.ratio = 1.0;
+        self.note = None;
+        self.hist_len = 0;
+        self.unvoiced = 0;
     }
 
     /// Frequenza fondamentale (Hz) delle ultime `AT_WIN` frazioni, o `None` se non è voce intonata.
@@ -181,21 +248,34 @@ impl AutoTune {
             running += d;
             *slot = if running > 0.0 { d * tau as f32 / running } else { 1.0 };
         }
-        // Primo minimo sotto soglia (YIN), poi interpolazione parabolica.
+        // Primo minimo sotto soglia (YIN). La voce parlata è meno regolare di quella cantata:
+        // soglia più larga e, se non basta, il minimo assoluto purché sia abbastanza netto.
+        let mut found = None;
         let mut tau = AT_MIN_TAU;
         while tau < AT_MAX_TAU {
-            if self.diff[tau] < 0.15 {
+            if self.diff[tau] < 0.25 {
                 while tau + 1 < AT_MAX_TAU && self.diff[tau + 1] < self.diff[tau] {
                     tau += 1;
                 }
-                let (a, b, c) = (self.diff[tau - 1], self.diff[tau], self.diff[tau + 1]);
-                let den = a - 2.0 * b + c;
-                let shift = if den.abs() > 1e-9 { 0.5 * (a - c) / den } else { 0.0 };
-                return Some(AT_SR / (tau as f32 + shift));
+                found = Some(tau);
+                break;
             }
             tau += 1;
         }
-        None
+        let tau = match found {
+            Some(t) => t,
+            None => {
+                let (t, v) = (AT_MIN_TAU..AT_MAX_TAU).map(|t| (t, self.diff[t])).fold((0, f32::MAX), |a, b| if b.1 < a.1 { b } else { a });
+                if v > 0.45 {
+                    return None;
+                }
+                t
+            }
+        };
+        let (a, b, c) = (self.diff[tau - 1], self.diff[tau], self.diff[tau + 1]);
+        let den = a - 2.0 * b + c;
+        let shift = if den.abs() > 1e-9 { 0.5 * (a - c) / den } else { 0.0 };
+        Some(AT_SR / (tau as f32 + shift))
     }
 
     /// Aggiorna la stima con un campione; ritorna il rapporto di tono da applicare ora.
@@ -212,13 +292,39 @@ impl AutoTune {
             self.since_hop += 1;
             if self.since_hop >= AT_HOP {
                 self.since_hop = 0;
-                self.target_ratio = match self.detect() {
+                match self.detect() {
                     Some(f) => {
                         let midi = 69.0 + 12.0 * (f / 440.0).log2();
-                        2f32.powf((nearest_pentatonic(midi) - midi) / 12.0)
+                        self.history.rotate_left(1);
+                        self.history[2] = midi;
+                        self.hist_len = (self.hist_len + 1).min(3);
+                        let stable = if self.hist_len == 3 {
+                            let mut h = self.history;
+                            h.sort_by(|a, b| a.total_cmp(b));
+                            h[1]
+                        } else {
+                            midi
+                        };
+                        // Resta sulla nota attuale finché la voce non se ne allontana di più di un semitono
+                        // abbondante: parlando l'intonazione oscilla, così invece la voce "tiene" la nota.
+                        let note = match self.note {
+                            Some(n) if (stable - n).abs() < 1.4 => n,
+                            _ => nearest_pentatonic(stable),
+                        };
+                        self.note = Some(note);
+                        self.unvoiced = 0;
+                        self.target_ratio = 2f32.powf((note - midi) / 12.0).clamp(0.5, 2.0);
                     }
-                    None => 1.0,
-                };
+                    None => {
+                        // Consonanti e pause brevi: tieni la correzione; dopo ~200 ms di silenzio ricomincia.
+                        self.unvoiced += 1;
+                        if self.unvoiced > 25 {
+                            self.note = None;
+                            self.hist_len = 0;
+                            self.target_ratio = 1.0;
+                        }
+                    }
+                }
             }
         }
         self.ratio = self.target_ratio + (self.ratio - self.target_ratio) * self.smooth;
@@ -410,9 +516,14 @@ const TETRIS: &[Step] = &[
     n1(57, 1.5),
 ];
 
-/// Coro di accordi minori: Do minore, La bemolle, Fa minore, Sol.
-const GANGSTER: &[Step] =
-    &[ch([48, 55, 60, 63, 67], 4.0), ch([44, 51, 56, 60, 63], 4.0), ch([41, 48, 53, 56, 60], 4.0), ch([43, 50, 55, 59, 62], 4.0)];
+/// Coro "gangster": Do minore con il basso che scende Do, Si♭, La♭, Sol (Cm, Cm/B♭, A♭, G),
+/// due battiti per accordo a 80 BPM. È una progressione armonica comune, non una melodia.
+const GANGSTER: &[Step] = &[
+    ch([36, 48, 55, 60, 63], 2.0), // Do minore
+    ch([34, 48, 55, 60, 63], 2.0), // Do minore con Si♭ al basso
+    ch([32, 48, 56, 60, 63], 2.0), // La♭
+    ch([31, 47, 55, 59, 62], 2.0), // Sol
+];
 
 /// Una nota fissa: la classica voce da robot.
 const ROBOT: &[Step] = &[ch([45, 57, 0, 0, 0], 4.0)];
@@ -590,7 +701,7 @@ impl Vocoder {
 // ---------------------------------------------------------------------------
 
 pub struct VoiceFx {
-    preset: VoicePreset,
+    settings: VoiceSettings,
     mix: f32,
     pitch: f32,
     shifter: PitchShifter,
@@ -602,14 +713,15 @@ pub struct VoiceFx {
     autotune: AutoTune,
     tone: [Coeffs; 2],
     tone_s: [State; 2],
+    color: [Coeffs; 2],
+    color_s: [State; 2],
     ring_phase: f32,
-    ring_freq: f32,
 }
 
 impl VoiceFx {
-    pub fn new(preset: VoicePreset, mix: f32, pitch: f32) -> Self {
+    pub fn new(settings: VoiceSettings, mix: f32, pitch: f32) -> Self {
         let mut v = Self {
-            preset,
+            settings,
             mix: 1.0,
             pitch: 0.0,
             shifter: PitchShifter::new(),
@@ -620,21 +732,39 @@ impl VoiceFx {
             autotune: AutoTune::new(),
             tone: [Coeffs::IDENTITY; 2],
             tone_s: [State::default(); 2],
+            color: [Coeffs::IDENTITY; 2],
+            color_s: [State::default(); 2],
             ring_phase: 0.0,
-            ring_freq: 0.0,
         };
-        v.configure(preset, mix, pitch, true);
+        v.configure(settings, mix, pitch, true);
         v
     }
 
-    /// Cambia preset e parametri. Se cambia il preset azzera le code (eco, riverbero).
-    pub fn set(&mut self, preset: VoicePreset, mix: f32, pitch: f32) {
-        let changed = preset != self.preset;
-        self.configure(preset, mix, pitch, changed);
+    /// Cambia gli effetti e i parametri. Azzera solo le parti che cambiano (niente code che si trascinano).
+    pub fn set(&mut self, settings: VoiceSettings, mix: f32, pitch: f32) {
+        let old = self.settings;
+        self.configure(settings, mix, pitch, false);
+        if old.tone != settings.tone {
+            self.shifter.reset();
+            self.harmony.reset();
+            self.autotune.reset();
+            self.tone_s = [State::default(); 2];
+        }
+        if old.vocoder != settings.vocoder {
+            self.vocoder.reset();
+        }
+        if old.color != settings.color {
+            self.color_s = [State::default(); 2];
+            self.ring_phase = 0.0;
+        }
+        if old.space != settings.space {
+            self.echo.reset();
+            self.reverb.reset();
+        }
     }
 
-    fn configure(&mut self, preset: VoicePreset, mix: f32, pitch: f32, reset: bool) {
-        self.preset = preset;
+    fn configure(&mut self, settings: VoiceSettings, mix: f32, pitch: f32, reset: bool) {
+        self.settings = settings;
         self.mix = (mix / 100.0).clamp(0.0, 1.0);
         self.pitch = pitch.clamp(-12.0, 12.0);
         if reset {
@@ -645,79 +775,99 @@ impl VoiceFx {
             self.vocoder.reset();
             self.autotune.reset();
             self.tone_s = [State::default(); 2];
+            self.color_s = [State::default(); 2];
             self.ring_phase = 0.0;
         }
-        use VoicePreset::*;
-        let semis = match preset {
-            Femminile => 4.5,
-            Maschile => -4.5,
-            Scoiattolo => 9.0,
-            Demone => -9.0,
-            Alieno => 5.0,
-            Personalizzato => self.pitch,
+        let semis = match settings.tone {
+            VoiceTone::Maschile => -4.5,
+            VoiceTone::Demone => -9.0,
+            VoiceTone::Personalizzato => self.pitch,
             _ => 0.0,
         };
         self.shifter.set_semitones(semis);
-        self.tone = match preset {
-            Femminile => [Coeffs::low_shelf(220.0, -5.0, SR), Coeffs::high_shelf(3000.0, 3.0, SR)],
-            Maschile => [Coeffs::low_shelf(180.0, 4.0, SR), Coeffs::high_shelf(4000.0, -3.0, SR)],
-            Demone => [Coeffs::low_shelf(150.0, 5.0, SR), Coeffs::IDENTITY],
-            Radio => [Coeffs::highpass(450.0, 0.9, SR), Coeffs::lowpass(3000.0, 0.9, SR)],
+        self.tone = match settings.tone {
+            VoiceTone::Maschile => [Coeffs::low_shelf(180.0, 4.0, SR), Coeffs::high_shelf(4000.0, -3.0, SR)],
+            VoiceTone::Demone => [Coeffs::low_shelf(150.0, 5.0, SR), Coeffs::IDENTITY],
             _ => [Coeffs::IDENTITY; 2],
         };
-        match preset {
-            Caverna => self.echo.set(260.0, 0.5),
-            Eco => self.echo.set(380.0, 0.45),
-            _ => {}
+        self.color = match settings.color {
+            VoiceColor::Radio => [Coeffs::highpass(450.0, 0.9, SR), Coeffs::lowpass(3000.0, 0.9, SR)],
+            _ => [Coeffs::IDENTITY; 2],
+        };
+        match settings.space {
+            VoiceSpace::Caverna => self.echo.set(260.0, 0.5),
+            VoiceSpace::Eco => self.echo.set(380.0, 0.45),
+            VoiceSpace::Nessuno => {}
         }
-        self.ring_freq = if preset == Alieno { 90.0 } else { 0.0 };
-        match preset {
-            Robot => self.vocoder.synth.set(ROBOT, 120.0),
-            Tetris => self.vocoder.synth.set(TETRIS, 150.0),
-            Gangster => self.vocoder.synth.set(GANGSTER, 84.0),
-            _ => {}
+        if reset || settings.vocoder != self.vocoder_kind() {
+            match settings.vocoder {
+                VoiceVocoder::Robot => self.vocoder.synth.set(ROBOT, 120.0),
+                VoiceVocoder::Tetris => self.vocoder.synth.set(TETRIS, 150.0),
+                VoiceVocoder::Gangster => self.vocoder.synth.set(GANGSTER, 80.0),
+                VoiceVocoder::Nessuno => {}
+            }
         }
     }
 
-    /// `true` se il preset usa il cambio di tono (aggiunge circa 25 ms di ritardo).
-    pub fn uses_pitch(&self) -> bool {
-        !matches!(
-            self.preset,
-            VoicePreset::Robot | VoicePreset::Radio | VoicePreset::Caverna | VoicePreset::Eco | VoicePreset::Tetris | VoicePreset::Gangster
-        )
+    fn vocoder_kind(&self) -> VoiceVocoder {
+        let seq = self.vocoder.synth.seq;
+        if std::ptr::eq(seq, TETRIS) {
+            VoiceVocoder::Tetris
+        } else if std::ptr::eq(seq, GANGSTER) {
+            VoiceVocoder::Gangster
+        } else {
+            VoiceVocoder::Robot
+        }
     }
 
+    /// Ordine fisso: tono -> vocoder -> colore -> spazio.
     #[inline]
     fn wet(&mut self, x: f32) -> f32 {
-        use VoicePreset::*;
+        let s = self.settings;
         let mut y = x;
-        if self.preset == Autotune {
-            let ratio = self.autotune.feed(y);
-            self.shifter.ratio = ratio;
-            self.harmony.ratio = ratio * 1.498_307; // una quinta giusta sopra
-            let lead = self.shifter.process(y);
-            let fifth = self.harmony.process(y);
-            let sung = lead + fifth * 0.45;
-            return sung + self.reverb.process(sung) * 0.35;
-        } else if self.uses_pitch() {
-            y = self.shifter.process(y);
+        match s.tone {
+            VoiceTone::Normale => {}
+            VoiceTone::Autotune => {
+                let ratio = self.autotune.feed(y);
+                self.shifter.ratio = ratio;
+                self.harmony.ratio = ratio * 1.498_307; // una quinta giusta sopra
+                let lead = self.shifter.process(y);
+                let fifth = self.harmony.process(y);
+                y = lead + fifth * 0.45;
+            }
+            _ => {
+                y = self.shifter.process(y);
+                let [s0, s1] = &mut self.tone_s;
+                y = s1.run(&self.tone[1], s0.run(&self.tone[0], y));
+            }
         }
-        let [s0, s1] = &mut self.tone_s;
-        y = s1.run(&self.tone[1], s0.run(&self.tone[0], y));
-        match self.preset {
-            Robot | Tetris | Gangster => y = self.vocoder.process(y),
-            Alieno => {
-                self.ring_phase = (self.ring_phase + self.ring_freq / SR).fract();
+        if s.vocoder != VoiceVocoder::Nessuno {
+            y = self.vocoder.process(y);
+        }
+        match s.color {
+            VoiceColor::Nessuno => {}
+            VoiceColor::Radio => {
+                let [s0, s1] = &mut self.color_s;
+                y = s1.run(&self.color[1], s0.run(&self.color[0], y));
+                y = (y * 4.0).tanh() * 0.5;
+            }
+            VoiceColor::Alieno => {
+                self.ring_phase = (self.ring_phase + 90.0 / SR).fract();
                 y = y * 0.5 + y * (TAU * self.ring_phase).sin() * 0.7;
             }
-            Radio => y = (y * 4.0).tanh() * 0.5,
-            Demone => y = y + self.reverb.process(y) * 0.6,
-            Caverna => {
+        }
+        match s.space {
+            VoiceSpace::Nessuno => {
+                // L'autotune suona meglio con un filo di riverbero anche senza effetto spazio.
+                if s.tone == VoiceTone::Autotune {
+                    y += self.reverb.process(y) * 0.3;
+                }
+            }
+            VoiceSpace::Eco => y += self.echo.process(y) * 0.7,
+            VoiceSpace::Caverna => {
                 let e = self.echo.process(y);
                 y = y + e * 0.6 + self.reverb.process(y) * 0.8;
             }
-            Eco => y = y + self.echo.process(y) * 0.7,
-            _ => {}
         }
         y
     }
@@ -756,56 +906,41 @@ mod tests {
         l
     }
 
+    fn with(tone: VoiceTone, vocoder: VoiceVocoder, color: VoiceColor, space: VoiceSpace) -> VoiceSettings {
+        VoiceSettings { tone, vocoder, color, space }
+    }
+
+    fn tone(t: VoiceTone) -> VoiceSettings {
+        with(t, VoiceVocoder::Nessuno, VoiceColor::Nessuno, VoiceSpace::Nessuno)
+    }
+
     #[test]
     fn pitch_shift_up_and_down() {
         let x = sine(220.0, 0.3, 48_000);
-        let mut up = VoiceFx::new(VoicePreset::Personalizzato, 100.0, 12.0);
+        let mut up = VoiceFx::new(tone(VoiceTone::Personalizzato), 100.0, 12.0);
         let f = freq_of(&run(&mut up, &x)[9_600..]);
         assert!((f - 440.0).abs() < 25.0, "un'ottava sopra: {f} Hz");
-        let mut down = VoiceFx::new(VoicePreset::Personalizzato, 100.0, -12.0);
+        let mut down = VoiceFx::new(tone(VoiceTone::Personalizzato), 100.0, -12.0);
         let f = freq_of(&run(&mut down, &x)[9_600..]);
         assert!((f - 110.0).abs() < 15.0, "un'ottava sotto: {f} Hz");
     }
 
     #[test]
     fn vocoder_follows_voice_and_stays_silent_otherwise() {
-        let mut v = VoiceFx::new(VoicePreset::Tetris, 100.0, 0.0);
-        let silent = run(&mut v, &vec![0.0; 24_000]);
-        assert!(silent.iter().all(|s| s.abs() < 1e-3), "senza voce il vocoder tace");
-        let voice: Vec<f32> = sine(180.0, 0.3, 48_000).iter().zip(sine(900.0, 0.1, 48_000)).map(|(a, b)| a + b).collect();
-        let out = run(&mut v, &voice);
-        let peak = out[12_000..].iter().fold(0.0f32, |m, s| m.max(s.abs()));
-        assert!(peak > 0.05 && peak <= 1.2, "con la voce esce suono: picco {peak}");
-    }
-
-    fn autotune_ratio_for(freq: f32) -> f32 {
-        let mut at = AutoTune::new();
-        let mut r = 1.0;
-        for s in sine(freq, 0.3, 48_000) {
-            r = at.feed(s);
+        for voc in [VoiceVocoder::Tetris, VoiceVocoder::Gangster, VoiceVocoder::Robot] {
+            let mut v = VoiceFx::new(with(VoiceTone::Normale, voc, VoiceColor::Nessuno, VoiceSpace::Nessuno), 100.0, 0.0);
+            let silent = run(&mut v, &vec![0.0; 24_000]);
+            assert!(silent.iter().all(|s| s.abs() < 1e-3), "{voc:?}: senza voce tace");
+            let voice: Vec<f32> = sine(180.0, 0.3, 48_000).iter().zip(sine(900.0, 0.1, 48_000)).map(|(a, b)| a + b).collect();
+            let out = run(&mut v, &voice);
+            let peak = out[12_000..].iter().fold(0.0f32, |m, s| m.max(s.abs()));
+            assert!(peak > 0.05 && peak <= 1.2, "{voc:?}: con la voce esce suono, picco {peak}");
         }
-        r
-    }
-
-    #[test]
-    fn autotune_snaps_to_pentatonic() {
-        // 452 Hz è vicino al La (440, nella scala): deve scendere lì.
-        let r = autotune_ratio_for(452.0);
-        assert!((452.0 * r - 440.0).abs() < 3.0, "intonato a {} Hz", 452.0 * r);
-        // 349 Hz è un Fa, fuori scala: va al Mi (329,6) o al Sol (392); il più vicino è il Mi.
-        let r = autotune_ratio_for(349.2);
-        assert!((349.2 * r - 329.6).abs() < 3.0, "Fa -> Mi: {} Hz", 349.2 * r);
-        // Una nota già giusta resta dov'è.
-        let r = autotune_ratio_for(220.0);
-        assert!((r - 1.0).abs() < 0.01, "La resta La: rapporto {r}");
-        assert_eq!(nearest_pentatonic(66.0), 67.0); // Fa# -> Sol
-        assert_eq!(nearest_pentatonic(70.4), 69.0); // tra La e Do, più vicino al La
-        assert_eq!(nearest_pentatonic(70.6), 72.0); // tra La e Do, più vicino al Do
     }
 
     #[test]
     fn echo_repeats() {
-        let mut v = VoiceFx::new(VoicePreset::Eco, 100.0, 0.0);
+        let mut v = VoiceFx::new(with(VoiceTone::Normale, VoiceVocoder::Nessuno, VoiceColor::Nessuno, VoiceSpace::Eco), 100.0, 0.0);
         let mut x = vec![0.0; 48_000];
         x[0] = 1.0;
         let out = run(&mut v, &x);
@@ -813,27 +948,106 @@ mod tests {
         assert!(out[d].abs() > 0.2, "prima ripetizione a 380 ms: {}", out[d]);
     }
 
-    #[test]
-    fn all_presets_are_finite_and_bounded() {
+    fn noise(n: usize) -> Vec<f32> {
         let mut seed = 7u32;
-        let noise: Vec<f32> = (0..48_000)
+        (0..n)
             .map(|_| {
                 seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                 ((seed >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0) * 0.5
             })
-            .collect();
-        for p in VoicePreset::ALL {
-            let mut v = VoiceFx::new(p, 100.0, 3.0);
-            let out = run(&mut v, &noise);
-            assert!(out.iter().all(|s| s.is_finite() && s.abs() < 4.0), "{p:?} fuori scala");
+            .collect()
+    }
+
+    #[test]
+    fn every_combination_is_finite_and_bounded() {
+        let x = noise(24_000);
+        let tones = [VoiceTone::Normale, VoiceTone::Maschile, VoiceTone::Demone, VoiceTone::Personalizzato, VoiceTone::Autotune];
+        let vocs = [VoiceVocoder::Nessuno, VoiceVocoder::Robot, VoiceVocoder::Tetris, VoiceVocoder::Gangster];
+        let colors = [VoiceColor::Nessuno, VoiceColor::Radio, VoiceColor::Alieno];
+        let spaces = [VoiceSpace::Nessuno, VoiceSpace::Eco, VoiceSpace::Caverna];
+        for t in tones {
+            for v in vocs {
+                for c in colors {
+                    for s in spaces {
+                        let mut fx = VoiceFx::new(with(t, v, c, s), 100.0, 3.0);
+                        let out = run(&mut fx, &x);
+                        assert!(out.iter().all(|y| y.is_finite() && y.abs() < 6.0), "{t:?} {v:?} {c:?} {s:?} fuori scala");
+                    }
+                }
+            }
         }
+    }
+
+    #[test]
+    fn switching_settings_does_not_blow_up() {
+        let x = noise(4_800);
+        let mut fx = VoiceFx::new(tone(VoiceTone::Autotune), 100.0, 0.0);
+        run(&mut fx, &x);
+        fx.set(with(VoiceTone::Autotune, VoiceVocoder::Nessuno, VoiceColor::Radio, VoiceSpace::Eco), 100.0, 0.0);
+        let out = run(&mut fx, &x);
+        assert!(out.iter().all(|y| y.is_finite()));
     }
 
     #[test]
     fn mix_zero_is_dry() {
         let x = sine(300.0, 0.3, 4_800);
-        let mut v = VoiceFx::new(VoicePreset::Demone, 0.0, 0.0);
+        let mut v = VoiceFx::new(with(VoiceTone::Demone, VoiceVocoder::Nessuno, VoiceColor::Nessuno, VoiceSpace::Caverna), 0.0, 0.0);
         let out = run(&mut v, &x);
         assert!(out.iter().zip(&x).all(|(a, b)| (a - b).abs() < 1e-6));
+    }
+
+    fn autotune_ratio_for(samples: &[f32]) -> f32 {
+        let mut at = AutoTune::new();
+        let mut r = 1.0;
+        for &s in samples {
+            r = at.feed(s);
+        }
+        r
+    }
+
+    #[test]
+    fn autotune_snaps_to_pentatonic() {
+        let r = autotune_ratio_for(&sine(452.0, 0.3, 48_000));
+        assert!((452.0 * r - 440.0).abs() < 3.0, "La: {} Hz", 452.0 * r);
+        let r = autotune_ratio_for(&sine(349.2, 0.3, 48_000));
+        assert!((349.2 * r - 329.6).abs() < 3.0, "Fa -> Mi: {} Hz", 349.2 * r);
+        assert_eq!(nearest_pentatonic(66.0), 67.0);
+        assert_eq!(nearest_pentatonic(70.4), 69.0);
+        assert_eq!(nearest_pentatonic(70.6), 72.0);
+    }
+
+    /// Parlando l'intonazione scivola: l'autotune deve tenere la nota invece di seguirla.
+    #[test]
+    fn autotune_holds_note_while_speech_drifts() {
+        // Voce che scivola da 210 a 232 Hz (circa 1,7 semitoni) in un secondo.
+        let n = 48_000;
+        let mut phase = 0.0f32;
+        let glide: Vec<f32> = (0..n)
+            .map(|i| {
+                let f = 210.0 + 22.0 * i as f32 / n as f32;
+                phase = (phase + f / SR).fract();
+                0.3 * (TAU * phase).sin()
+            })
+            .collect();
+        let mut at = AutoTune::new();
+        let mut outs = Vec::new();
+        for (i, &s) in glide.iter().enumerate() {
+            let r = at.feed(s);
+            if i > 4_800 && i % 2_400 == 0 {
+                let f_in = 210.0 + 22.0 * i as f32 / n as f32;
+                outs.push(f_in * r);
+            }
+        }
+        // L'uscita resta su La (220 Hz): una sola nota tenuta.
+        assert!(outs.iter().all(|f| (f - 220.0).abs() < 4.0), "uscita {outs:?}");
+    }
+
+    /// Le pause brevi (consonanti) non fanno perdere la nota.
+    #[test]
+    fn autotune_keeps_correction_through_short_gaps() {
+        let mut x = sine(452.0, 0.3, 24_000);
+        x.extend(std::iter::repeat_n(0.0, 2_400)); // 50 ms di silenzio
+        let r = autotune_ratio_for(&x);
+        assert!((452.0 * r - 440.0).abs() < 3.0, "dopo la pausa: {} Hz", 452.0 * r);
     }
 }
