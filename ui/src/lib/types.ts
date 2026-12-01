@@ -33,7 +33,13 @@ export interface InputStrip {
   mute: boolean;
   voice: boolean;
   routes: Routes;
+  sends: Sends;
   chain: FxSlot[];
+}
+
+export interface Sends {
+  monitor_db: number;
+  virtual_mic_db: number;
 }
 
 export type BusId = "monitor" | "virtual_mic";

@@ -1,5 +1,6 @@
 <script lang="ts">
   import Keys from "./Keys.svelte";
+  import RouteSend from "./RouteSend.svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import { api, errText, throttle } from "../lib/api";
   import { app, meters, ui, toast } from "../lib/store.svelte";
@@ -60,11 +61,6 @@
     toast(n ? `Assegnati ${n} suoni di «${cat}» a Ctrl destro + tastierino` : `Nessun suono libero in «${cat}» o tasti del tastierino già tutti usati`);
   }
 
-  function toggleRoute(k: "monitor" | "virtual_mic") {
-    const s = sbStrip!;
-    s.routes[k] = !s.routes[k];
-    api.setStripRoutes(s.id, { ...s.routes }).catch((e) => toast(errText(e)));
-  }
 </script>
 
 <div class="board">
@@ -175,10 +171,10 @@
       <section class="panel card" aria-label="Uscita soundboard">
         <span class="label">Uscita soundboard</span>
         <div class="routes">
-          <button class="route" aria-pressed={sbStrip.routes.monitor} onclick={() => toggleRoute("monitor")}><span>→ Cuffie</span><span class="sw"></span></button>
-          <button class="route" aria-pressed={sbStrip.routes.virtual_mic} onclick={() => toggleRoute("virtual_mic")}><span>→ Mic virtuale</span><span class="sw"></span></button>
+          <RouteSend strip={sbStrip} bus="monitor" />
+          <RouteSend strip={sbStrip} bus="virtual_mic" />
         </div>
-        <p>Il normalizzatore del canale soundboard porta ogni suono allo stesso volume percepito.</p>
+        <p>Il cursore sotto ogni uscita regola quanto forte arriva: per esempio la soundboard più bassa in cuffia e piena per gli altri.</p>
       </section>
     {/if}
   </aside>
@@ -225,14 +221,6 @@
   .field-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
   .field-row input[type="range"] { flex: 1; accent-color: var(--accent); min-width: 80px; }
   .rec-on { color: var(--accent); font-size: 12px; }
-  .routes { display: grid; gap: 5px; }
-  .route {
-    display: flex; align-items: center; justify-content: space-between; gap: 6px; border: 1px solid var(--line); background: transparent;
-    border-radius: var(--r-ctl); padding: 5px 8px; font-size: 12px; color: var(--muted); text-align: left;
-  }
-  .route .sw { width: 24px; height: 13px; border-radius: 7px; background: var(--led-off); position: relative; }
-  .route .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 9px; height: 9px; border-radius: 50%; background: var(--dim); transition: transform 0.15s; }
-  .route[aria-pressed="true"] { color: var(--fg); border-color: var(--accent-line); background: var(--accent-soft); }
-  .route[aria-pressed="true"] .sw::after { transform: translateX(11px); background: var(--accent); }
+  .routes { display: grid; gap: 8px; }
   @media (max-width: 1000px) { .board { grid-template-columns: minmax(0, 1fr); } }
 </style>

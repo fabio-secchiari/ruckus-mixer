@@ -146,6 +146,21 @@ impl Engine {
         self.send(Command::StripRoutes(i, routes));
     }
 
+    /// Livello di un canale verso un'uscita, da −60 a +6 dB.
+    pub fn set_strip_send(&self, id: &str, bus: BusId, db: f32) {
+        let db = db.clamp(-60.0, 6.0);
+        let Some(i) = self.strip_index(id) else { return };
+        {
+            let mut cfg = self.shared.config.lock();
+            let s = &mut cfg.inputs[i].sends;
+            match bus {
+                BusId::Monitor => s.monitor_db = db,
+                BusId::VirtualMic => s.virtual_mic_db = db,
+            }
+        }
+        self.send(Command::StripSend(i, bus.index(), db_to_lin(db)));
+    }
+
     pub fn set_strip_fx(&self, id: &str, slot: usize, fx: FxSlot) -> bool {
         let Some(i) = self.strip_index(id) else { return false };
         {
@@ -455,7 +470,10 @@ fn build(cfg: &EngineConfig, shared: &Arc<Shared>, skip_virtual: bool) -> (Runni
                 }
             },
         };
-        strips.push(StripRt::new(input, Chain::new(&s.chain), db_to_lin(s.gain_db), s.mute, s.routes, s.voice));
+        strips.push(
+            StripRt::new(input, Chain::new(&s.chain), db_to_lin(s.gain_db), s.mute, s.routes, s.voice)
+                .with_sends(db_to_lin(s.sends.monitor_db), db_to_lin(s.sends.virtual_mic_db)),
+        );
     }
     let buses = BusId::ALL.map(|b| {
         let c = cfg.bus(b);

@@ -75,6 +75,8 @@ pub(crate) enum Command {
     StripGain(usize, f32),
     StripMute(usize, bool),
     StripRoutes(usize, Routes),
+    /// Livello lineare di un canale verso un'uscita (indice dell'uscita).
+    StripSend(usize, usize, f32),
     StripFx(usize, usize, FxSlot),
     BusGain(usize, f32),
     BusMute(usize, bool),
@@ -142,6 +144,7 @@ pub(crate) struct StripRt {
     gain: Smoothed,
     muted: Smoothed,
     pub routes: Routes,
+    sends: [Smoothed; 2],
     pub voice: bool,
     l: Vec<f32>,
     r: Vec<f32>,
@@ -155,10 +158,17 @@ impl StripRt {
             gain: Smoothed::new(gain),
             muted: Smoothed::new(if mute { 0.0 } else { 1.0 }),
             routes,
+            sends: [Smoothed::new(1.0), Smoothed::new(1.0)],
             voice,
             l: vec![0.0; MAX_BLOCK],
             r: vec![0.0; MAX_BLOCK],
         }
+    }
+
+    /// Livelli lineari verso cuffie e mic virtuale.
+    pub fn with_sends(mut self, monitor: f32, virtual_mic: f32) -> Self {
+        self.sends = [Smoothed::new(monitor), Smoothed::new(virtual_mic)];
+        self
     }
 }
 
@@ -217,6 +227,11 @@ impl MixCore {
                 Command::StripMute(i, m) => {
                     if let Some(s) = self.strips.get_mut(i) {
                         s.muted.target = if m { 0.0 } else { 1.0 };
+                    }
+                }
+                Command::StripSend(i, bus, g) => {
+                    if let Some(sm) = self.strips.get_mut(i).and_then(|s| s.sends.get_mut(bus)) {
+                        sm.target = g;
                     }
                 }
                 Command::StripRoutes(i, r) => {
@@ -325,15 +340,22 @@ impl MixCore {
         for (bi, b) in self.buses.iter_mut().enumerate() {
             b.l[..n].fill(0.0);
             b.r[..n].fill(0.0);
-            for s in self.strips.iter() {
+            for s in self.strips.iter_mut() {
                 let routed = if bi == 0 { s.routes.monitor } else { s.routes.virtual_mic };
+                let send = &mut s.sends[bi];
                 if !routed {
+                    send.cur = send.target;
                     continue;
                 }
+                // Rampa lineare lungo il blocco: muovere il livello non fa click.
+                let (g0, g1) = (send.cur, send.target);
+                let step = (g1 - g0) / n as f32;
                 for k in 0..n {
-                    b.l[k] += s.l[k];
-                    b.r[k] += s.r[k];
+                    let g = g0 + step * (k + 1) as f32;
+                    b.l[k] += s.l[k] * g;
+                    b.r[k] += s.r[k] * g;
                 }
+                send.cur = g1;
             }
             let (l, r) = (&mut b.l[..n], &mut b.r[..n]);
             b.chain.process(l, r, &Sidechain { voice_level: self.voice_env });
@@ -418,6 +440,22 @@ mod tests {
         }
         let (vl, _) = core.bus(1, 512);
         assert!(vl.iter().all(|v| v.abs() < 1e-6));
+    }
+
+    #[test]
+    fn send_level_per_bus() {
+        let sb = StripRt::new(StripInput::Soundboard, Chain::new(&[]), 1.0, false, Routes { monitor: true, virtual_mic: true }, false)
+            .with_sends(1.0, 1.0);
+        let (mut core, mut tx) = core_with(vec![sb]);
+        let data = Arc::new(SoundData { l: vec![0.2; 48_000], r: vec![0.2; 48_000], lufs: None });
+        tx.push(Command::StripSend(0, 0, 0.5)).unwrap();
+        tx.push(Command::Play { voice: Voice::new(9, data, 1.0, PlayMode::Once), toggle: false }).unwrap();
+        core.render(512);
+        core.render(512);
+        let (m, _) = core.bus(0, 512);
+        let (v, _) = core.bus(1, 512);
+        assert!((m[100] - 0.1).abs() < 1e-3, "cuffie a metà: {}", m[100]);
+        assert!((v[100] - 0.2).abs() < 1e-3, "mic virtuale intero: {}", v[100]);
     }
 
     #[test]

@@ -11,7 +11,7 @@ const settings: Settings = {
     inputs: [
       {
         id: "mic", name: "Microfono", source: { type: "device", device: null }, gain_db: 0, mute: false, voice: true,
-        routes: { monitor: false, virtual_mic: true },
+        routes: { monitor: false, virtual_mic: true }, sends: { monitor_db: 0, virtual_mic_db: 0 },
         chain: [
           { on: true, kind: "denoise", mode: "light" },
           { on: true, kind: "gate", threshold_db: -42, release_ms: 120 },
@@ -21,12 +21,12 @@ const settings: Settings = {
       },
       {
         id: "app", name: "Brave", source: { type: "app", exe: "brave.exe" }, gain_db: -8, mute: false, voice: false,
-        routes: { monitor: false, virtual_mic: true },
+        routes: { monitor: false, virtual_mic: true }, sends: { monitor_db: 0, virtual_mic_db: 0 },
         chain: [{ on: true, kind: "ducking", depth_db: -12 }, { ...eqFlat }],
       },
       {
         id: "soundboard", name: "Soundboard", source: { type: "soundboard" }, gain_db: -3, mute: false, voice: false,
-        routes: { monitor: true, virtual_mic: true },
+        routes: { monitor: true, virtual_mic: true }, sends: { monitor_db: -6, virtual_mic_db: 0 },
         chain: [{ on: true, kind: "normalize", target_lufs: -16 }, { ...eqFlat }],
       },
     ],
@@ -111,6 +111,7 @@ export function install() {
         case "set_strip_mute": strip(p.id).mute = p.mute; return;
         case "set_strip_routes": strip(p.id).routes = p.routes; return;
         case "set_strip_fx": strip(p.id).chain[p.slot] = p.fx; return;
+        case "set_strip_send": strip(p.id).sends[p.bus === "monitor" ? "monitor_db" : "virtual_mic_db"] = p.db; return;
         case "play_sound": playing.set(p.id, performance.now()); return;
         case "stop_all": playing.clear(); return;
         case "set_binding": {
