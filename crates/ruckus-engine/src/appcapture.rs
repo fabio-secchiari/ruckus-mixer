@@ -143,7 +143,7 @@ mod imp {
                     bytes.resize(need, 0);
                 }
                 let (frames, _) = cap.read_from_device(&mut bytes[..need])?;
-                for f in bytes[..frames as usize * block].chunks_exact(8) {
+                for f in bytes[..frames as usize * block].as_chunks::<8>().0 {
                     let l = f32::from_le_bytes([f[0], f[1], f[2], f[3]]);
                     let r = f32::from_le_bytes([f[4], f[5], f[6], f[7]]);
                     let _ = tx.push([l, r]); // coda piena = il mixer non sta leggendo: scartiamo

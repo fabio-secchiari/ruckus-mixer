@@ -33,5 +33,5 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: Ruckus ${{ github.ref_name }}
-          releaseBody: Windows: installer `.exe` (serve VB-CABLE). Linux: `.rpm`, `.deb` o `.AppImage`. Vedi il README.
+          releaseBody: "Windows: installer `.exe` (serve VB-CABLE). Linux: `.rpm`, `.deb` o `.AppImage`. Vedi il README."
           releaseDraft: true
