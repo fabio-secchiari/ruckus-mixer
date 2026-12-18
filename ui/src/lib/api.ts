@@ -59,6 +59,7 @@ export const api = {
   toggleCompact: () => invoke<void>("toggle_compact"),
   showMain: () => invoke<void>("show_main"),
   toggleMicMute: () => invoke<void>("toggle_mic_mute"),
+  toggleMicMonitor: () => invoke<void>("toggle_mic_monitor"),
 };
 
 /** Chiama `fn` al massimo ogni `ms` millisecondi, sempre con l'ultimo valore (per fader e manopole). */

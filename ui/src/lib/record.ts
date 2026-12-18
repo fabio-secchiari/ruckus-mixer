@@ -10,6 +10,7 @@ export function actionLabel(action: string): string {
   const fixed: Record<string, string> = {
     stop_all: "Ferma tutti i suoni",
     mute_mic: "Mute microfono",
+    listen_mic: "Ascoltati in cuffia",
     toggle_compact: "Mostra/nascondi vista compatta",
     next_profile: "Profilo successivo",
     show_window: "Apri la finestra di Ruckus",

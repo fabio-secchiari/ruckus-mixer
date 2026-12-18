@@ -522,6 +522,11 @@ pub fn show_main(app: AppHandle) {
 }
 
 #[tauri::command]
+pub fn toggle_mic_monitor(app: AppHandle) {
+    crate::toggle_mic_monitor(&app);
+}
+
+#[tauri::command]
 pub fn toggle_mic_mute(app: AppHandle) {
     crate::toggle_mic_mute(&app);
 }
@@ -578,5 +583,6 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         toggle_compact,
         show_main,
         toggle_mic_mute,
+        toggle_mic_monitor,
     ]
 }

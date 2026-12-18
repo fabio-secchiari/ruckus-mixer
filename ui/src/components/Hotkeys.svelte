@@ -9,13 +9,14 @@
 
   const hk = $derived(app.settings!.hotkeys);
   const profile = $derived(hk.profiles.find((p) => p.id === hk.active) ?? hk.profiles[0]);
-  const GENERAL = ["stop_all", "mute_mic", "toggle_compact", "next_profile", "show_window"];
+  const GENERAL = ["stop_all", "mute_mic", "listen_mic", "toggle_compact", "next_profile", "show_window"];
   const VOICE_ACTIONS = [
     "voice:off",
     ...VOICE_GROUPS.flatMap((g) => g.options.filter((o) => o.id !== g.none).map((o) => `voice:${g.key}:${o.id}`)),
   ];
   const SUBS: Record<string, string> = {
     mute_mic: "on/off, anche dal menu della tray",
+    listen_mic: "senti la tua voce con gli effetti nelle cuffie; ripremi per smettere",
     toggle_compact: "una finestrella con i pad sopra le altre",
     next_profile: "passa al profilo di scorciatoie successivo",
   };
