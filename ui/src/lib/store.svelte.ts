@@ -12,7 +12,7 @@ export const app = $state({
   error: "",
   settings: null as Settings | null,
   devices: { inputs: [], outputs: [], vb_cable: null } as DeviceList,
-  status: { running: false, clock_device: null, monitor_device: null, virtual_mic_device: null, latency_ms: 0, problems: [] } as EngineStatus,
+  status: { running: false, clock_device: null, monitor_device: null, virtual_mic_device: null, latency_ms: 0, virtual_exclusive: false, problems: [] } as EngineStatus,
   library: { root: null, sounds: [], loading: false } as LibraryPayload,
   apps: [] as AppInfo[],
   hotkeysGlobal: false,

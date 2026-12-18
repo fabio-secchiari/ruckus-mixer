@@ -23,6 +23,7 @@ export const api = {
   setBusFx: (bus: BusId, slot: number, fx: FxSlot) => invoke<void>("set_bus_fx", { bus, slot, fx }),
   setBusDevice: (bus: BusId, device: string | null) => invoke<void>("set_bus_device", { bus, device }),
   setLatency: (ms: number) => invoke<void>("set_latency", { ms }),
+  setExclusiveVirtualMic: (on: boolean) => invoke<void>("set_exclusive_virtual_mic", { on }),
   restartAudio: () => invoke<void>("restart_audio"),
 
   library: () => invoke<LibraryPayload>("get_library"),

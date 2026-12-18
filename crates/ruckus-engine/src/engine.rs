@@ -54,6 +54,8 @@ pub struct EngineStatus {
     pub virtual_mic_device: Option<String>,
     /// Latenza stimata dal microfono al mic virtuale, in millisecondi.
     pub latency_ms: f32,
+    /// Il mic virtuale è in modalità esclusiva: non finisce nella condivisione dello schermo.
+    pub virtual_exclusive: bool,
     /// Problemi da mostrare all'utente (dispositivo mancante, VB-CABLE non installato…).
     pub problems: Vec<String>,
 }
@@ -533,7 +535,7 @@ fn build(cfg: &EngineConfig, shared: &Arc<Shared>, skip_virtual: bool) -> (Runni
     if let Some((dev, _bus)) = &secondary {
         let (tx, rx) = rtrb::RingBuffer::<Frame>::new(SAMPLE_RATE as usize);
         let latency_ms = cfg.latency_ms;
-        let opened = open_output(dev, shared, move |rate| {
+        let opened = open_output(dev, shared, false, move |rate| {
             let mut src = RingSource(rx);
             let mut rs = DriftResampler::new(SAMPLE_RATE, rate, frames_for_ms(latency_ms, SAMPLE_RATE));
             let (mut l, mut r) = (vec![0.0f32; MAX_BLOCK], vec![0.0f32; MAX_BLOCK]);
@@ -546,7 +548,7 @@ fn build(cfg: &EngineConfig, shared: &Arc<Shared>, skip_virtual: bool) -> (Runni
             }
         });
         match opened {
-            Ok((s, _)) => {
+            Ok((s, _, _)) => {
                 s.keep(&mut run);
                 sec_tx = Some(tx);
             }
@@ -557,7 +559,8 @@ fn build(cfg: &EngineConfig, shared: &Arc<Shared>, skip_virtual: bool) -> (Runni
     let clock_i = clock_bus.index();
     let other_i = 1 - clock_i;
     let meters_cb = meters.clone();
-    let main = open_output(&clock, shared, move |rate| {
+    let exclusive = cfg.exclusive_virtual_mic && clock_bus == BusId::VirtualMic;
+    let main = open_output(&clock, shared, exclusive, move |rate| {
         // Se il dispositivo non lavora a 48 kHz il mix viene prodotto a blocchi in una coda
         // e convertito alla sua frequenza; altrimenti va dritto nel buffer del dispositivo.
         let mut pull = (rate != SAMPLE_RATE).then(|| {
@@ -611,7 +614,10 @@ fn build(cfg: &EngineConfig, shared: &Arc<Shared>, skip_virtual: bool) -> (Runni
         }
     });
     match main {
-        Ok((s, _)) => s.keep(&mut run),
+        Ok((s, _, excl)) => {
+            s.keep(&mut run);
+            status.virtual_exclusive = excl;
+        }
         Err(e) => {
             let label = if clock_bus == BusId::VirtualMic { "Mic virtuale" } else { "Cuffie" };
             status.problems.push(format!("{label}: impossibile aprire «{}» ({e})", device_name(&clock)));
@@ -660,7 +666,9 @@ impl OutStream {
 
 /// Apre un'uscita stereo a 48 kHz. Su Windows usa WASAPI diretto (vedi `winout`), con ripiego su cpal.
 /// `make` riceve la frequenza del dispositivo e restituisce il callback, che lavora sempre in f32.
-fn open_output<M, F>(device: &cpal::Device, shared: &Arc<Shared>, make: M) -> Result<(OutStream, u32), String>
+/// Con `exclusive` (solo Windows) prova prima la modalità esclusiva, poi quella normale.
+/// Restituisce anche se la modalità esclusiva è riuscita.
+fn open_output<M, F>(device: &cpal::Device, shared: &Arc<Shared>, exclusive: bool, make: M) -> Result<(OutStream, u32, bool), String>
 where
     M: FnOnce(u32) -> F,
     F: FnMut(&mut [f32], usize) + Send + 'static,
@@ -669,16 +677,27 @@ where
     // Il callback viene creato una volta sola e condiviso tra i tentativi (solo uno stream lo userà).
     let f = Arc::new(Mutex::new(make(rate)));
     let mut errors: Vec<String> = Vec::new();
+    #[cfg(not(windows))]
+    let _ = exclusive;
 
     #[cfg(windows)]
     {
         let id = device.id().map(|i| i.id().to_string()).unwrap_or_default();
         let sh = shared.clone();
         let on_error: Arc<dyn Fn() + Send + Sync> = Arc::new(move || sh.needs_rebuild.store(true, Ordering::Relaxed));
-        match crate::winout::open(id, device_name(device), f.clone(), on_error, rate) {
+        if exclusive {
+            match crate::winout::open(id.clone(), device_name(device), f.clone(), on_error.clone(), rate, true) {
+                Ok(w) => {
+                    log::info!("uscita «{}»: {} Hz stereo (WASAPI esclusivo)", device_name(device), rate);
+                    return Ok((OutStream::Win(w), rate, true));
+                }
+                Err(e) => log::warn!("uscita «{}»: modalità esclusiva rifiutata ({e}), uso quella normale", device_name(device)),
+            }
+        }
+        match crate::winout::open(id, device_name(device), f.clone(), on_error, rate, false) {
             Ok(w) => {
                 log::info!("uscita «{}»: {} Hz stereo (WASAPI)", device_name(device), rate);
-                return Ok((OutStream::Win(w), rate));
+                return Ok((OutStream::Win(w), rate, false));
             }
             Err(e) => {
                 log::warn!("uscita «{}»: WASAPI diretto rifiutato ({e}), provo con cpal", device_name(device));
@@ -697,7 +716,7 @@ where
             Ok(stream) => {
                 stream.play().map_err(|e| e.to_string())?;
                 log::info!("uscita «{}»: {} Hz, {} canali (nativi {}), {:?}", device_name(device), rate, channels, native, format);
-                return Ok((OutStream::Cpal(stream), rate));
+                return Ok((OutStream::Cpal(stream), rate, false));
             }
             Err(e) => {
                 log::warn!("uscita «{}»: {} canali {:?} rifiutati ({e})", device_name(device), channels, format);

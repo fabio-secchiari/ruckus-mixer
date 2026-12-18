@@ -95,10 +95,18 @@ pub struct EngineConfig {
     /// Margine dei buffer tra dispositivi diversi. Più basso = meno ritardo, più rischio di scatti.
     #[serde(default = "default_latency")]
     pub latency_ms: u32,
+    /// Su Windows apre il mic virtuale in modalità esclusiva, così la condivisione dello schermo
+    /// di Discord non cattura la voce una seconda volta. Se il dispositivo non lo accetta si torna al normale.
+    #[serde(default = "yes")]
+    pub exclusive_virtual_mic: bool,
 }
 
 fn default_latency() -> u32 {
     15
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl EngineConfig {
@@ -215,6 +223,7 @@ impl Default for EngineConfig {
                 chain: vec![FxSlot::new(true, FxParams::Limiter { ceiling_db: -1.0 }), eq_flat()],
             },
             latency_ms: default_latency(),
+            exclusive_virtual_mic: true,
         }
     }
 }

@@ -243,6 +243,14 @@ pub fn set_latency(state: State<'_, AppState>, ms: u32) {
 }
 
 #[tauri::command]
+pub fn set_exclusive_virtual_mic(state: State<'_, AppState>, on: bool) {
+    let mut cfg = state.engine.config();
+    cfg.exclusive_virtual_mic = on;
+    state.engine.reconfigure(cfg);
+    state.mark_dirty();
+}
+
+#[tauri::command]
 pub fn restart_audio(state: State<'_, AppState>) {
     state.engine.restart();
 }
@@ -551,6 +559,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         set_bus_fx,
         set_bus_device,
         set_latency,
+        set_exclusive_virtual_mic,
         restart_audio,
         get_library,
         set_library_root,

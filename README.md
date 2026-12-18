@@ -115,6 +115,9 @@ Il tasto finale no: l'opzione *Non passare il tasto al gioco* è attiva di defau
 **La vista compatta non si vede sopra il gioco.**
 Funziona con i giochi in *finestra senza bordi* (borderless). Con lo *schermo intero esclusivo* Windows non permette ad altre finestre di stare sopra.
 
+**Condividendo lo schermo intero su Discord, gli altri mi sentono due volte.**
+Discord mette nello stream l'audio di tutti i programmi, e la tua voce che Ruckus suona dentro VB-CABLE era uno di questi. Dalla 0.3.2 Ruckus apre VB-CABLE in *modalità esclusiva*: l'audio scavalca il mixer di Windows e lo stream non lo vede più. L'opzione è *Impostazioni → Nascondi la voce allo stream* ed è attiva di default. Se lì leggi che VB-CABLE non la accetta: Pannello audio di Windows → *CABLE Input* → *Proprietà* → *Avanzate* → attiva *Consenti alle applicazioni di assumere il controllo esclusivo*. Tieni spento anche *Ascoltati in cuffia* mentre streammi, altrimenti la voce passa dalle cuffie.
+
 **Sento scatti o crepitii.**
 In *Impostazioni → Margine dei buffer* prova 20 o 30 ms. Controlla anche che le due voci di VB-CABLE siano a 48000 Hz (passo 6 dell'installazione).
 

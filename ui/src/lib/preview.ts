@@ -34,6 +34,7 @@ const settings: Settings = {
     monitor: { name: "Cuffie", device: null, gain_db: 0, mute: false, chain: [{ ...eqFlat }, { on: false, kind: "limiter", ceiling_db: -1 }] },
     virtual_mic: { name: "Mic virtuale", device: null, gain_db: 0, mute: false, chain: [{ on: true, kind: "limiter", ceiling_db: -1 }, { ...eqFlat }] },
     latency_ms: 15,
+    exclusive_virtual_mic: true,
   },
   library: { root: "C:\\Users\\tu\\Music\\Ruckus Soundboard", sounds: { "Musica/ascensore.ogg": { volume_db: -6, mode: "loop" }, "Meme/sirena.mp3": { volume_db: 0, mode: "hold" } }, press_again_stops: false },
   hotkeys: {
@@ -85,7 +86,7 @@ const snapshot = (): Snapshot => ({
   },
   status: {
     running: true, clock_device: "CABLE Input (VB-Audio Virtual Cable)", monitor_device: "Altoparlanti (Logitech G432 Gaming Headset)",
-    virtual_mic_device: "CABLE Input (VB-Audio Virtual Cable)", latency_ms: 35, problems: [],
+    virtual_mic_device: "CABLE Input (VB-Audio Virtual Cable)", latency_ms: 35, virtual_exclusive: true, problems: [],
   },
   library: { root: settings.library.root, sounds, loading: false },
   hotkeys_global: false,
