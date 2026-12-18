@@ -27,6 +27,8 @@
       <span>Mic</span>
       <div class="hbar"><i style:width="{(1 - Math.max(0, Math.min(1, (micDb + 60) / 60))) * 100}%"></i></div>
       <button class="btn mute small" aria-pressed={mic?.mute ?? false} onclick={() => api.toggleMicMute()}>Mute</button>
+      <button class="btn small" class:accent={mic?.routes.monitor ?? false} aria-pressed={mic?.routes.monitor ?? false}
+        title="Ascoltati in cuffia" onclick={() => api.toggleMicMonitor()}>Ascolto</button>
     </div>
     <div class="pads">
       {#each pads as { s, combo } (s.id)}
@@ -48,7 +50,7 @@
   .x { border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; padding: 2px 8px; border-radius: var(--r-ctl); }
   .x:hover { background: var(--line); color: var(--fg); }
   .body { padding: 10px; display: grid; gap: 8px; align-content: start; overflow: auto; }
-  .mic { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: 12px; }
+  .mic { display: grid; grid-template-columns: auto 1fr auto auto; gap: 6px; align-items: center; font-size: 12px; }
   /* Il gradiente sta sulla barra intera; la parte non raggiunta è coperta da destra. */
   .hbar { position: relative; height: 6px; border-radius: 3px; overflow: hidden; background: linear-gradient(90deg, var(--ok) 0 70%, var(--warn) 70% 90%, var(--hot) 90%); }
   .hbar i { position: absolute; top: 0; right: 0; bottom: 0; background: var(--led-off); }

@@ -53,6 +53,21 @@ pub fn toggle_mic_mute(app: &AppHandle) {
     let _ = app.emit("settings", state.full_settings());
 }
 
+/// Manda (o smette di mandare) il microfono, con i suoi effetti, anche alle cuffie:
+/// serve a sentirsi mentre si gioca per controllare quali effetti sono accesi.
+pub fn toggle_mic_monitor(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let cfg = state.engine.config();
+    let voices: Vec<_> = cfg.inputs.iter().filter(|s| s.voice).collect();
+    let listen = !voices.first().map(|s| s.routes.monitor).unwrap_or(false);
+    for s in voices {
+        state.engine.set_strip_routes(&s.id, ruckus_engine::Routes { monitor: listen, ..s.routes });
+    }
+    log::info!("ascolto del microfono in cuffia: {}", if listen { "acceso" } else { "spento" });
+    state.mark_dirty();
+    let _ = app.emit("settings", state.full_settings());
+}
+
 fn next_profile(app: &AppHandle) {
     let state = app.state::<AppState>();
     {
@@ -127,6 +142,7 @@ fn run_action(app: &AppHandle, action: &str) {
     match action {
         "stop_all" => state.engine.stop_all(),
         "mute_mic" => toggle_mic_mute(app),
+        "listen_mic" => toggle_mic_monitor(app),
         "toggle_compact" => toggle_compact(app),
         "next_profile" => next_profile(app),
         "show_window" => show_main(app),
@@ -217,10 +233,11 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Apri Ruckus", true, None::<&str>)?;
     let compact = MenuItem::with_id(app, "compact", "Vista compatta", true, None::<&str>)?;
     let mute = MenuItem::with_id(app, "mute", "Mute microfono", true, None::<&str>)?;
+    let listen = MenuItem::with_id(app, "listen", "Ascoltati in cuffia", true, None::<&str>)?;
     let stop = MenuItem::with_id(app, "stop", "Ferma tutti i suoni", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Esci", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&open, &compact, &mute, &stop, &sep, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &compact, &mute, &listen, &stop, &sep, &quit])?;
     let mut builder = TrayIconBuilder::with_id("main")
         .tooltip("Ruckus")
         .menu(&menu)
@@ -229,6 +246,7 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
             "open" => show_main(app),
             "compact" => toggle_compact(app),
             "mute" => toggle_mic_mute(app),
+            "listen" => toggle_mic_monitor(app),
             "stop" => app.state::<AppState>().engine.stop_all(),
             "quit" => {
                 app.state::<AppState>().mark_dirty();
