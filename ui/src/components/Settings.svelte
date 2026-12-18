@@ -22,6 +22,12 @@
     await api.setLatency(ms);
   }
 
+  async function setExclusive() {
+    const v = !audio.exclusive_virtual_mic;
+    app.settings!.audio.exclusive_virtual_mic = v;
+    await api.setExclusiveVirtualMic(v);
+  }
+
   async function autostart() {
     try {
       app.autostart = await api.setAutostart(!app.autostart);
@@ -79,6 +85,16 @@
         {#each app.devices.outputs as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
       </select>
     </label>
+    {#if !isLinux()}
+      <div class="opt">
+        <div><b>Nascondi la voce allo stream</b><span class="sub">
+          {#if !audio.exclusive_virtual_mic}Spento: se condividi lo schermo intero su Discord, chi guarda può sentirti due volte.
+          {:else if app.status.running && !app.status.virtual_exclusive}VB-CABLE non accetta la modalità esclusiva: controlla in Windows → Audio → CABLE Input → Proprietà → Avanzate.
+          {:else}Il mic virtuale usa la modalità esclusiva: la condivisione dello schermo non cattura la tua voce una seconda volta.{/if}
+        </span></div>
+        <button class="toggle" aria-label="Nascondi la voce allo stream" aria-pressed={audio.exclusive_virtual_mic} onclick={setExclusive}></button>
+      </div>
+    {/if}
     <div class="opt">
       <div><b>Margine dei buffer</b><span class="sub">Più basso = meno ritardo. Se senti scatti, alzalo.</span></div>
       <div class="segsmall">

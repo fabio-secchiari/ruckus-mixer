@@ -63,6 +63,7 @@ export interface EngineConfig {
   monitor: OutputBus;
   virtual_mic: OutputBus;
   latency_ms: number;
+  exclusive_virtual_mic: boolean;
 }
 
 export type PlayMode = "once" | "loop" | "hold";
@@ -110,6 +111,7 @@ export interface EngineStatus {
   monitor_device: string | null;
   virtual_mic_device: string | null;
   latency_ms: number;
+  virtual_exclusive: boolean;
   problems: string[];
 }
 
