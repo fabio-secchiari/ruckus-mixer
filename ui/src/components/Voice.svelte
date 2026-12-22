@@ -71,7 +71,7 @@
   {#if fx && strip}
     <div class="groups">
       {#each VOICE_GROUPS as g (g.key)}
-        <section class="panel group" aria-label={g.label}>
+        <section class="panel group" class:wide={g.options.length > 6} aria-label={g.label}>
           <span class="label">{g.label}</span>
           <div class="tiles">
             {#each g.options as o (o.id)}
@@ -114,6 +114,8 @@
   .actions { display: flex; gap: 6px; }
   .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: start; }
   .group { display: grid; gap: 10px; }
+  /* Il vocoder ha molte canzoni: su schermi larghi prende due colonne, così la scheda non scorre. */
+  @media (min-width: 900px) { .group.wide { grid-column: span 2; } }
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
   .tile {
     position: relative; display: grid; gap: 3px; align-content: start; text-align: left; min-height: 64px; padding: 9px 10px;

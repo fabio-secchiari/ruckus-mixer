@@ -13,7 +13,19 @@ export type FxParams =
   | { kind: "voice"; tone: VoiceTone; vocoder: VoiceVocoder; color: VoiceColor; space: VoiceSpace; mix: number; pitch: number };
 
 export type VoiceTone = "normale" | "maschile" | "demone" | "personalizzato" | "autotune";
-export type VoiceVocoder = "nessuno" | "robot" | "tetris" | "gangster";
+export type VoiceVocoder =
+  | "nessuno"
+  | "robot"
+  | "tetris"
+  | "gangster"
+  | "carol_of_the_bells"
+  | "blue_da_ba_dee"
+  | "lacrimosa"
+  | "i_miss_the_rage"
+  | "faccetta_nera"
+  | "all_star"
+  | "the_next_episode"
+  | "macarena";
 export type VoiceColor = "nessuno" | "radio" | "alieno";
 export type VoiceSpace = "nessuno" | "eco" | "caverna";
 
