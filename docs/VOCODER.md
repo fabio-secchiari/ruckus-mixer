@@ -3,14 +3,11 @@
 Tracciamento delle modifiche agli effetti vocoder in `crates/ruckus-dsp/src/voice.rs`
 e coda dei prossimi effetti da aggiungere.
 
-## Come funzionano le canzoni (dalla 0.3.4)
+## Come funzionano le canzoni
 
-- **Una nota per sillaba.** Ruckus riconosce l'inizio di ogni sillaba che dici e passa alla nota
-  successiva della melodia. Il ritmo lo dai tu: per riconoscere la canzone, dì le sue parole.
-  I BPM e le durate scritte sotto restano come riferimento dello spartito, ma non comandano più il tempo.
-- **Dopo 0,6 s di silenzio la canzone riparte da capo.**
-- **Canti tu.** La tua voce viene intonata sulla nota della melodia, all'ottava più vicina alla tua,
-  e il vocoder ci aggiunge sotto il coro (melodia più ottava bassa). Il Robot resta un vocoder puro.
+La melodia va avanti a tempo (i BPM di ogni brano) solo mentre parli, e un sintetizzatore
+prende la forma della tua voce. La 0.3.4 aveva provato "una nota per sillaba con la voce intonata":
+parlando si va più piano della canzone e non si riconosceva, quindi dalla 0.3.5 si è tornati qui.
 
 ## Provare e ritoccare una melodia senza avviare l'app
 
@@ -189,11 +186,11 @@ Per ogni nuovo brano:
 1. **Aggiungere una variante** all'enum `VoiceVocoder` in `voice.rs`, es.
    `NuovoBrano` (vedi `Tetris` come esempio).
 2. **Aggiungere una costante** `const NOME: &[Step] = &[...]` con la sequenza di note.
-   Un passo per sillaba del testo: `n1(midi, beats)` per note singole, `ch([...], beats)` per accordi
-   (la prima nota è la melodia che canti), `REST` per la fine della frase.
+   Usare `n1(midi, beats)` per note singole, `ch([...], beats)` per accordi,
+   `REST` per la pausa finale.
 3. **Aggiungere il match arm** in `VoiceFx::configure`:
    ```rust
-   VoiceVocoder::NuovoBrano => self.vocoder.synth.set(NUOVO_BRANO),
+   VoiceVocoder::NuovoBrano => self.vocoder.synth.set(NUOVO_BRANO, 120.0),
    ```
 4. **Riconoscere la sequenza** in `VoiceFx::vocoder_kind` (il ramo `std::ptr::eq`).
 5. **Aggiungere la variante ai test** `vocoder_follows_voice_and_stays_silent_otherwise`

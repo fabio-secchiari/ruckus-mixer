@@ -51,7 +51,7 @@ export const VOICE_GROUPS: { key: VoiceGroup; label: string; none: string; optio
     options: [
       { id: "nessuno", label: "Nessuno", note: "" },
       { id: "robot", label: "Robot", note: "Una nota fissa" },
-      { id: "tetris", label: "Tetris", note: "Korobeiniki, una nota per sillaba" },
+      { id: "tetris", label: "Tetris", note: "Canti Korobeiniki parlando" },
       { id: "gangster", label: "Coro gangster", note: "Gangsta's Paradise, ritornello" },
       { id: "carol_of_the_bells", label: "Carol of the Bells", note: "Hark! how the bells" },
       { id: "blue_da_ba_dee", label: "Blue (Da Ba Dee)", note: "I'm blue da ba dee" },
