@@ -3,6 +3,26 @@
 Tracciamento delle modifiche agli effetti vocoder in `crates/ruckus-dsp/src/voice.rs`
 e coda dei prossimi effetti da aggiungere.
 
+## Come funzionano le canzoni (dalla 0.3.4)
+
+- **Una nota per sillaba.** Ruckus riconosce l'inizio di ogni sillaba che dici e passa alla nota
+  successiva della melodia. Il ritmo lo dai tu: per riconoscere la canzone, dì le sue parole.
+  I BPM e le durate scritte sotto restano come riferimento dello spartito, ma non comandano più il tempo.
+- **Dopo 0,6 s di silenzio la canzone riparte da capo.**
+- **Canti tu.** La tua voce viene intonata sulla nota della melodia, all'ottava più vicina alla tua,
+  e il vocoder ci aggiunge sotto il coro (melodia più ottava bassa). Il Robot resta un vocoder puro.
+
+## Provare e ritoccare una melodia senza avviare l'app
+
+Registra una frase (anche dal telefono), convertila e falla passare nell'effetto:
+
+```bash
+ffmpeg -i voce.m4a -ar 48000 -ac 1 -c:a pcm_s16le voce.wav
+cargo run --release -p ruckus-dsp --example voice_demo -- voce.wav uscita.wav gangster
+```
+
+Cambi una nota in `voice.rs`, rilanci il comando e riascolti `uscita.wav`.
+
 ---
 
 ## ✅ Completati
@@ -93,47 +113,18 @@ e coda dei prossimi effetti da aggiungere.
 
 ---
 
-### 6. Faccetta Nera – incipit
-- **Data**: sesta iterazione
-- **Variante**: `VoiceVocoder::FaccettaNera` (nuova)
-- **Tipo di modifica**: **nuovo effetto**
-- **Brano**: incipit *"Faccetta nera, bell'abissina"*, in **Do maggiore**, ~120 BPM (marcia).
-- **Cosa fa**: le prime due frasi: G4–G4–A4–B4–G4 ("Faccetta nera")
-  e A4–B4–C5–B4–G4 ("bell'abissina").
-- **BPM**: 120.
-- **Step totali**: 11 (10 note + 1 `REST`), durata 6,0 battiti (~3,0 s).
-
-**Possibili ritocchi dopo l'ascolto:**
-- BPM: 120 è il tempo di marcia tipico; se troppo veloce, 100–110.
-- Altezze: zona 67–72 (Sol4–Do5); se C5 troppo squillante, trasporre -12.
-- Fedeltà: la melodia è un'approssimazione da trascrizione; se una nota
-  suona stonata, trasporre di ±1 semitono la nota sospetta.
-- Estensione: solo l'incipit. Volendo si può proseguire con *"aspetta e spera"*
-  (stessa melodia) o *"che l'ora viene"* (discesa F–E–D–C).
-
----
-
-### 7. All Star – Smash Mouth (strofa)
-- **Data**: settima iterazione
-- **Variante**: `VoiceVocoder::AllStar` (nuova)
-- **Tipo di modifica**: **nuovo effetto**
+### 6. All Star – Smash Mouth (strofa)
+- **Variante**: `VoiceVocoder::AllStar`
 - **Brano**: "All Star" (Smash Mouth, 1999), strofa *"Somebody once told me..."*,
-  in **Fa maggiore** (originale F#), ~104 BPM.
-- **Cosa fa**: le due frasi iniziali:
-  *"Somebody once told me"* (F4–F4–G4–A4–Bb4–A4)
-  e *"the world is gonna roll me"* (F4–F4–G4–A4–Bb4–A4–G4).
-- **BPM**: 104.
-- **Step totali**: 14 (13 note + 1 `REST`), durata 8,5 battiti (~4,9 s).
-
-**Possibili ritocchi dopo l'ascolto:**
-- BPM: 104 è il tempo originale. Se impasta, salire a 110–115.
-- Altezze: zona 65–70 (Fa4–Bb4); se troppo cupa, trasporre +12.
-- Ritmo: ho usato 0,5 battiti per sillaba con enfasi su "once" (1,0) e
-  "gon-" (1,0); se "Somebody" troppo veloce, portare a 0,75.
+  in **Fa maggiore** (originale Fa#), ~104 BPM.
+- **Cosa fa**: *"Somebody once told me"* F4–C5–A4–A4–G4–F4 (salto di quinta su "bo", poi giù)
+  e *"the world is gonna roll me"* F4–Bb4–A4–A4–G4–G4–F4.
+- **Correzione 0.3.4**: la prima versione saliva (F–F–G–A–Bb), mentre l'originale scende.
+- **Step totali**: 14 (13 note + 1 `REST`).
 
 ---
 
-### 8. The Next Episode – Dr. Dre (riff synth)
+### 7. The Next Episode – Dr. Dre (riff synth)
 - **Data**: ottava iterazione
 - **Variante**: `VoiceVocoder::TheNextEpisode` (nuova)
 - **Tipo di modifica**: **nuovo effetto**
@@ -157,7 +148,7 @@ e coda dei prossimi effetti da aggiungere.
 
 ---
 
-### 9. Macarena – Los Del Río (ritornello)
+### 8. Macarena – Los Del Río (ritornello)
 - **Data**: nona iterazione
 - **Variante**: `VoiceVocoder::Macarena` (nuova)
 - **Tipo di modifica**: **nuovo effetto**
@@ -198,11 +189,11 @@ Per ogni nuovo brano:
 1. **Aggiungere una variante** all'enum `VoiceVocoder` in `voice.rs`, es.
    `NuovoBrano` (vedi `Tetris` come esempio).
 2. **Aggiungere una costante** `const NOME: &[Step] = &[...]` con la sequenza di note.
-   Usare `n1(midi, beats)` per note singole, `ch([...], beats)` per accordi,
-   `REST` per la pausa finale.
+   Un passo per sillaba del testo: `n1(midi, beats)` per note singole, `ch([...], beats)` per accordi
+   (la prima nota è la melodia che canti), `REST` per la fine della frase.
 3. **Aggiungere il match arm** in `VoiceFx::configure`:
    ```rust
-   VoiceVocoder::NuovoBrano => self.vocoder.synth.set(NUOVO_BRANO, 120.0),
+   VoiceVocoder::NuovoBrano => self.vocoder.synth.set(NUOVO_BRANO),
    ```
 4. **Riconoscere la sequenza** in `VoiceFx::vocoder_kind` (il ramo `std::ptr::eq`).
 5. **Aggiungere la variante ai test** `vocoder_follows_voice_and_stays_silent_otherwise`

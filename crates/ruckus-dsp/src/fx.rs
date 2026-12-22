@@ -656,6 +656,14 @@ mod tests {
     }
 
     #[test]
+    fn removed_vocoder_falls_back_to_none() {
+        let j = r#"{"on":true,"kind":"voice","tone":"normale","vocoder":"faccetta_nera","color":"nessuno","mix":100.0,"pitch":0.0}"#;
+        let slot: FxSlot = serde_json::from_str(j).unwrap();
+        let FxParams::Voice { vocoder, .. } = slot.params else { panic!() };
+        assert_eq!(vocoder, VoiceVocoder::Nessuno);
+    }
+
+    #[test]
     fn update_slot_keeps_type() {
         let mut c = Chain::new(&[FxSlot::new(true, FxParams::Gate { threshold_db: -40.0, release_ms: 50.0 })]);
         assert!(c.update_slot(0, FxSlot::new(false, FxParams::Gate { threshold_db: -30.0, release_ms: 100.0 })));

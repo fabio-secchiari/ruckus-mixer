@@ -22,7 +22,6 @@ export type VoiceVocoder =
   | "blue_da_ba_dee"
   | "lacrimosa"
   | "i_miss_the_rage"
-  | "faccetta_nera"
   | "all_star"
   | "the_next_episode"
   | "macarena";

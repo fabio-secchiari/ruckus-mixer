@@ -32,7 +32,9 @@ pub enum VoiceTone {
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum VoiceVocoder {
+    /// `faccetta_nera` c'era nella 0.3.3 ed è stata tolta: chi l'aveva scelta torna senza vocoder.
     #[default]
+    #[serde(alias = "faccetta_nera")]
     Nessuno,
     Robot,
     /// Melodia di Korobeiniki (tema di Tetris), canto popolare di pubblico dominio.
@@ -47,8 +49,6 @@ pub enum VoiceVocoder {
     Lacrimosa,
     /// Hook *"I miss the rage"* dalla versione di Mario Judah, in Sol minore.
     IMissTheRage,
-    /// Incipit *"Faccetta nera, bell'abissina"*, in Do maggiore.
-    FaccettaNera,
     /// Strofa *"Somebody once told me"* di "All Star" (Smash Mouth), in Fa maggiore.
     AllStar,
     /// Riff synth *"da-da-da-da"* di "The Next Episode" (Dr. Dre), in La minore.
@@ -211,6 +211,9 @@ struct AutoTune {
     hist_len: usize,
     /// Stime consecutive senza nota (consonanti, pause).
     unvoiced: u32,
+    /// Nota imposta (MIDI): la voce viene portata su questa nota, all'ottava più vicina alla tua.
+    /// `None` = nota più vicina della pentatonica (autotune normale).
+    target: Option<f32>,
 }
 
 impl AutoTune {
@@ -231,6 +234,7 @@ impl AutoTune {
             history: [0.0; 3],
             hist_len: 0,
             unvoiced: 0,
+            target: None,
         }
     }
 
@@ -323,9 +327,11 @@ impl AutoTune {
                         };
                         // Resta sulla nota attuale finché la voce non se ne allontana di più di un semitono
                         // abbondante: parlando l'intonazione oscilla, così invece la voce "tiene" la nota.
-                        let note = match self.note {
-                            Some(n) if (stable - n).abs() < 1.4 => n,
-                            _ => nearest_pentatonic(stable),
+                        let note = match (self.target, self.note) {
+                            // Canzone: la nota della melodia, spostata d'ottava vicino alla voce.
+                            (Some(t), _) => t + 12.0 * ((stable - t) / 12.0).round(),
+                            (None, Some(n)) if (stable - n).abs() < 1.4 => n,
+                            (None, _) => nearest_pentatonic(stable),
                         };
                         self.note = Some(note);
                         self.unvoiced = 0;
@@ -472,9 +478,12 @@ const BANDS: usize = 20;
 const MAX_NOTES: usize = 5;
 
 /// Un passo della sequenza: note MIDI (0 = nessuna) e durata in battiti.
+/// La canzone avanza di un passo per sillaba, quindi il ritmo lo dà chi parla: la durata resta
+/// scritta come nello spartito, per chi trascrive o ritocca le melodie.
 #[derive(Clone, Copy)]
 struct Step {
     notes: [u8; MAX_NOTES],
+    #[allow(dead_code)]
     beats: f32,
 }
 
@@ -640,42 +649,24 @@ const IMISS_THE_RAGE: &[Step] = &[
     REST,
 ];
 
-/// Incipit *"Faccetta nera, bell'abissina"* in Do maggiore.
-/// Melodia da marcia, 120 BPM. Note: G4=67, A4=69, B4=71, C5=72, E4=64.
-const FACCETTA_NERA: &[Step] = &[
-    // "Faccetta nera"
-    n1(67, 0.5), // G4 – Fac
-    n1(67, 0.5), // G4 – cet
-    n1(69, 0.5), // A4 – ta
-    n1(71, 0.5), // B4 – ne
-    n1(67, 1.0), // G4 – ra
-    // "bell'abissina"
-    n1(69, 0.5), // A4 – bel
-    n1(71, 0.5), // B4 – l'a
-    n1(72, 0.5), // C5 – bis
-    n1(71, 0.5), // B4 – si
-    n1(67, 1.0), // G4 – na
-    REST,
-];
-
 /// Strofa *"Somebody once told me the world is gonna roll me"* di "All Star" (Smash Mouth).
-/// Melodia in Fa maggiore (F4=65, G4=67, A4=69, Bb4=70), 104 BPM.
+/// Melodia in Fa maggiore (F4=65, G4=67, A4=69, Bb4=70, C5=72): sale su "bo" e poi scende.
 const ALL_STAR: &[Step] = &[
-    // "Somebody once told me"
-    n1(65, 0.5), // F4 – Some
-    n1(65, 0.5), // F4 – bo
-    n1(67, 0.5), // G4 – dy
-    n1(69, 1.0), // A4 – once (enfasi)
-    n1(70, 0.5), // Bb4 – told
-    n1(69, 1.0), // A4 – me
+    // "Somebody once told me": salto di quinta su "bo", poi giù fino alla tonica.
+    n1(65, 0.5),  // F4  – Some
+    n1(72, 0.25), // C5  – bo
+    n1(69, 0.25), // A4  – dy
+    n1(69, 1.0),  // A4  – once
+    n1(67, 0.5),  // G4  – told
+    n1(65, 1.0),  // F4  – me
     // "the world is gonna roll me"
-    n1(65, 0.5), // F4 – the
-    n1(65, 0.5), // F4 – world
-    n1(67, 0.5), // G4 – is
-    n1(69, 1.0), // A4 – gon-
-    n1(70, 0.5), // Bb4 – na
-    n1(69, 0.5), // A4 – roll
-    n1(67, 1.5), // G4 – me (tenuto)
+    n1(65, 0.5), // F4  – the
+    n1(70, 0.5), // Bb4 – world
+    n1(69, 0.5), // A4  – is
+    n1(69, 0.5), // A4  – gon-
+    n1(67, 0.5), // G4  – na
+    n1(67, 0.5), // G4  – roll
+    n1(65, 1.5), // F4  – me
     REST,
 ];
 
@@ -763,26 +754,21 @@ fn midi_to_inc(n: u8) -> f32 {
 
 struct Synth {
     seq: &'static [Step],
-    bpm: f32,
     idx: usize,
-    t: f32,
     oscs: [[Osc; 2]; MAX_NOTES],
     active: usize,
 }
 
 impl Synth {
     fn new() -> Self {
-        let mut s = Self { seq: ROBOT, bpm: 120.0, idx: 0, t: 0.0, oscs: [[Osc::default(); 2]; MAX_NOTES], active: 0 };
+        let mut s = Self { seq: ROBOT, idx: 0, oscs: [[Osc::default(); 2]; MAX_NOTES], active: 0 };
         s.load_step();
         s
     }
 
-    fn set(&mut self, seq: &'static [Step], bpm: f32) {
+    fn set(&mut self, seq: &'static [Step]) {
         self.seq = seq;
-        self.bpm = bpm;
-        self.idx = 0;
-        self.t = 0.0;
-        self.load_step();
+        self.restart();
     }
 
     fn load_step(&mut self) {
@@ -802,18 +788,36 @@ impl Synth {
         }
     }
 
-    /// `advance`: la melodia va avanti solo mentre parli, così "canti" la canzone.
-    #[inline]
-    fn next(&mut self, advance: bool) -> f32 {
-        if advance {
-            self.t += self.bpm / 60.0 / SR;
-            let beats = self.seq[self.idx % self.seq.len()].beats;
-            if self.t >= beats {
-                self.t -= beats;
-                self.idx = (self.idx + 1) % self.seq.len();
-                self.load_step();
+    /// Passa alla nota successiva (le pause della sequenza si saltano: il ritmo lo dai tu parlando).
+    fn advance(&mut self) {
+        for _ in 0..self.seq.len() {
+            self.idx = (self.idx + 1) % self.seq.len();
+            if self.seq[self.idx].notes[0] > 0 {
+                break;
             }
         }
+        self.load_step();
+    }
+
+    /// Torna alla prima nota della canzone.
+    fn restart(&mut self) {
+        self.idx = 0;
+        self.load_step();
+    }
+
+    /// Melodia (nota più acuta del passo), in MIDI.
+    fn lead(&self) -> Option<f32> {
+        let n = self.seq[self.idx % self.seq.len()].notes[0];
+        (n > 0).then_some(n as f32)
+    }
+
+    /// Più di una nota nella sequenza = una canzone (il robot ne ha una sola).
+    fn is_song(&self) -> bool {
+        self.seq.len() > 1
+    }
+
+    #[inline]
+    fn next(&mut self) -> f32 {
         if self.active == 0 {
             return 0.0;
         }
@@ -827,6 +831,92 @@ impl Synth {
     }
 }
 
+/// Riconosce l'inizio delle sillabe dall'energia della voce (300 Hz – 3 kHz):
+/// ogni sillaba fa avanzare la canzone di una nota. Dopo il picco di una sillaba l'energia
+/// deve scendere a meno di un terzo; la sillaba dopo comincia quando risale di tre volte sopra la valle.
+struct Syllables {
+    band: Coeffs,
+    band_s: [State; 2],
+    env: f32,
+    a_env: f32,
+    peak: f32,
+    trough: f32,
+    armed: bool,
+    since: u32,
+    silence: u32,
+}
+
+/// Sotto questa energia (≈ −50 dBFS) è silenzio.
+const SYL_FLOOR: f32 = 1e-5;
+const SYL_DROP: f32 = 0.3;
+const SYL_RISE: f32 = 3.0;
+/// Due sillabe non arrivano a meno di 100 ms l'una dall'altra.
+const SYL_MIN_GAP: u32 = (0.1 * SR) as u32;
+/// Dopo 600 ms di silenzio la canzone ricomincia da capo.
+const SYL_PHRASE_GAP: u32 = (0.6 * SR) as u32;
+
+enum Syllable {
+    None,
+    /// Nuova sillaba; `true` se arriva dopo una pausa lunga (frase nuova).
+    Start(bool),
+}
+
+impl Syllables {
+    fn new() -> Self {
+        Self {
+            band: Coeffs::bandpass(950.0, 0.55, SR),
+            band_s: [State::default(); 2],
+            env: 0.0,
+            a_env: (-1.0 / (0.015 * SR)).exp(),
+            peak: 0.0,
+            trough: SYL_FLOOR,
+            armed: true,
+            since: SYL_MIN_GAP,
+            silence: SYL_PHRASE_GAP,
+        }
+    }
+
+    fn reset(&mut self) {
+        *self = Self::new();
+    }
+
+    #[inline]
+    fn feed(&mut self, x: f32) -> Syllable {
+        let [s0, s1] = &mut self.band_s;
+        let b = s1.run(&self.band, s0.run(&self.band, x));
+        let e = b * b;
+        self.env = e + (self.env - e) * self.a_env;
+        self.since = self.since.saturating_add(1);
+        if self.env < SYL_FLOOR {
+            self.silence = self.silence.saturating_add(1);
+            self.armed = true;
+            self.trough = SYL_FLOOR;
+            return Syllable::None;
+        }
+        if self.armed {
+            self.trough = self.trough.min(self.env);
+            if self.env > self.trough * SYL_RISE && self.since >= SYL_MIN_GAP {
+                let phrase = self.silence >= SYL_PHRASE_GAP;
+                self.armed = false;
+                self.since = 0;
+                self.silence = 0;
+                self.peak = self.env;
+                return Syllable::Start(phrase);
+            }
+        } else {
+            self.peak = self.peak.max(self.env);
+            if self.env < self.peak * SYL_DROP {
+                self.armed = true;
+                self.trough = self.env;
+            }
+        }
+        Syllable::None
+    }
+}
+
+/// Vocoder e "canto": per il robot un sintetizzatore prende la forma della tua voce;
+/// per le canzoni la tua voce viene intonata sulla nota della melodia (una nota per sillaba)
+/// e il vocoder ci mette sotto il coro.
 struct Vocoder {
     coeffs: [Coeffs; BANDS],
     modulator: [[State; 2]; BANDS],
@@ -836,8 +926,16 @@ struct Vocoder {
     release: f32,
     sib_c: Coeffs,
     sib_s: State,
-    voice_env: f32,
     synth: Synth,
+    syllables: Syllables,
+    /// Intonazione della voce sulla nota della melodia.
+    sing: AutoTune,
+    sing_shift: PitchShifter,
+    /// Livelli (media dei quadrati) di voce e vocoder, per avere il coro allo stesso volume della voce.
+    in_pow: f32,
+    voc_pow: f32,
+    gain: f32,
+    a_pow: f32,
 }
 
 impl Vocoder {
@@ -856,8 +954,14 @@ impl Vocoder {
             release: (-1.0 / (0.03 * SR)).exp(),
             sib_c: Coeffs::highpass(5000.0, 0.7, SR),
             sib_s: State::default(),
-            voice_env: 0.0,
             synth: Synth::new(),
+            syllables: Syllables::new(),
+            sing: AutoTune::new(),
+            sing_shift: PitchShifter::new(),
+            in_pow: 0.0,
+            voc_pow: 0.0,
+            gain: 1.0,
+            a_pow: (-1.0 / (0.08 * SR)).exp(),
         }
     }
 
@@ -868,15 +972,27 @@ impl Vocoder {
             self.env[b] = 0.0;
         }
         self.sib_s.reset();
-        self.voice_env = 0.0;
+        self.syllables.reset();
+        self.sing.reset();
+        self.sing_shift.reset();
+        self.synth.restart();
+        self.in_pow = 0.0;
+        self.voc_pow = 0.0;
+        self.gain = 1.0;
     }
 
     #[inline]
     fn process(&mut self, voice: f32) -> f32 {
-        let a = voice.abs();
-        self.voice_env = if a > self.voice_env { a } else { a + (self.voice_env - a) * 0.9995 };
-        let carrier = self.synth.next(self.voice_env > 0.01);
-        let mut out = 0.0;
+        let song = self.synth.is_song();
+        if song {
+            match self.syllables.feed(voice) {
+                Syllable::Start(true) => self.synth.restart(),
+                Syllable::Start(false) => self.synth.advance(),
+                Syllable::None => {}
+            }
+        }
+        let carrier = self.synth.next();
+        let mut voc = 0.0;
         for b in 0..BANDS {
             let c = &self.coeffs[b];
             // Due passaggi per banda: bande più separate, voce più comprensibile.
@@ -887,11 +1003,38 @@ impl Vocoder {
             let level = m.abs();
             let coeff = if level > self.env[b] { self.attack } else { self.release };
             self.env[b] = level + (self.env[b] - level) * coeff;
-            out += k * self.env[b];
+            voc += k * self.env[b];
         }
-        // Le consonanti (s, t, f) non hanno note: le lasciamo passare un po' dalla voce originale.
-        let sib = self.sib_s.run(&self.sib_c, voice) * 0.4;
-        (out * 9.0).tanh() * 0.8 + sib
+        // Il vocoder esce allo stesso volume della voce che entra (niente saturazione).
+        self.in_pow = voice * voice + (self.in_pow - voice * voice) * self.a_pow;
+        self.voc_pow = voc * voc + (self.voc_pow - voc * voc) * self.a_pow;
+        if self.voc_pow > 1e-12 {
+            let target = (self.in_pow / self.voc_pow).sqrt().min(400.0);
+            self.gain += (target - self.gain) * 0.0005;
+        }
+        voc *= self.gain;
+        // Le consonanti (s, t, f) non hanno note: passano un po' dalla voce originale.
+        let sib = self.sib_s.run(&self.sib_c, voice);
+        let y = if song {
+            self.sing.target = self.synth.lead();
+            self.sing_shift.ratio = self.sing.feed(voice);
+            let sung = self.sing_shift.process(voice);
+            sung * 0.9 + voc * 0.55 + sib * 0.15
+        } else {
+            voc + sib * 0.4
+        };
+        soft_clip(y)
+    }
+}
+
+/// Lascia passare intatto fino a 0,7 e arrotonda dolcemente sopra, senza mai superare 1.
+#[inline]
+fn soft_clip(x: f32) -> f32 {
+    let a = x.abs();
+    if a <= 0.7 {
+        x
+    } else {
+        x.signum() * (0.7 + 0.3 * ((a - 0.7) / 0.3).tanh())
     }
 }
 
@@ -1000,17 +1143,16 @@ impl VoiceFx {
         }
         if reset || settings.vocoder != self.vocoder_kind() {
             match settings.vocoder {
-                VoiceVocoder::Robot => self.vocoder.synth.set(ROBOT, 120.0),
-                VoiceVocoder::Tetris => self.vocoder.synth.set(TETRIS, 150.0),
-                VoiceVocoder::Gangster => self.vocoder.synth.set(GANGSTER, 80.0),
-                VoiceVocoder::CarolOfTheBells => self.vocoder.synth.set(CAROL, 130.0),
-                VoiceVocoder::BlueDaBaDee => self.vocoder.synth.set(BLUE, 130.0),
-                VoiceVocoder::Lacrimosa => self.vocoder.synth.set(LACRIMOSA, 80.0),
-                VoiceVocoder::IMissTheRage => self.vocoder.synth.set(IMISS_THE_RAGE, 78.0),
-                VoiceVocoder::FaccettaNera => self.vocoder.synth.set(FACCETTA_NERA, 120.0),
-                VoiceVocoder::AllStar => self.vocoder.synth.set(ALL_STAR, 104.0),
-                VoiceVocoder::TheNextEpisode => self.vocoder.synth.set(THE_NEXT_EPISODE, 93.0),
-                VoiceVocoder::Macarena => self.vocoder.synth.set(MACARENA, 103.0),
+                VoiceVocoder::Robot => self.vocoder.synth.set(ROBOT),
+                VoiceVocoder::Tetris => self.vocoder.synth.set(TETRIS),
+                VoiceVocoder::Gangster => self.vocoder.synth.set(GANGSTER),
+                VoiceVocoder::CarolOfTheBells => self.vocoder.synth.set(CAROL),
+                VoiceVocoder::BlueDaBaDee => self.vocoder.synth.set(BLUE),
+                VoiceVocoder::Lacrimosa => self.vocoder.synth.set(LACRIMOSA),
+                VoiceVocoder::IMissTheRage => self.vocoder.synth.set(IMISS_THE_RAGE),
+                VoiceVocoder::AllStar => self.vocoder.synth.set(ALL_STAR),
+                VoiceVocoder::TheNextEpisode => self.vocoder.synth.set(THE_NEXT_EPISODE),
+                VoiceVocoder::Macarena => self.vocoder.synth.set(MACARENA),
                 VoiceVocoder::Nessuno => {}
             }
         }
@@ -1030,8 +1172,6 @@ impl VoiceFx {
             VoiceVocoder::Lacrimosa
         } else if std::ptr::eq(seq, IMISS_THE_RAGE) {
             VoiceVocoder::IMissTheRage
-        } else if std::ptr::eq(seq, FACCETTA_NERA) {
-            VoiceVocoder::FaccettaNera
         } else if std::ptr::eq(seq, ALL_STAR) {
             VoiceVocoder::AllStar
         } else if std::ptr::eq(seq, THE_NEXT_EPISODE) {
@@ -1157,7 +1297,6 @@ mod tests {
             VoiceVocoder::BlueDaBaDee,
             VoiceVocoder::Lacrimosa,
             VoiceVocoder::IMissTheRage,
-            VoiceVocoder::FaccettaNera,
             VoiceVocoder::AllStar,
             VoiceVocoder::TheNextEpisode,
             VoiceVocoder::Macarena,
@@ -1171,6 +1310,36 @@ mod tests {
             let peak = out[12_000..].iter().fold(0.0f32, |m, s| m.max(s.abs()));
             assert!(peak > 0.05 && peak <= 1.2, "{voc:?}: con la voce esce suono, picco {peak}");
         }
+    }
+
+    /// "Sillabe" finte: un tono a 220 Hz acceso 150 ms e quasi spento 90 ms, `n` volte.
+    fn syllables(n: usize) -> Vec<f32> {
+        let mut x = Vec::new();
+        for _ in 0..n {
+            x.extend(sine(220.0, 0.3, 7_200));
+            x.extend(sine(220.0, 0.01, 4_320));
+        }
+        x
+    }
+
+    #[test]
+    fn song_moves_one_note_per_syllable_and_restarts_after_a_pause() {
+        let mut v = VoiceFx::new(with(VoiceTone::Normale, VoiceVocoder::AllStar, VoiceColor::Nessuno, VoiceSpace::Nessuno), 100.0, 0.0);
+        run(&mut v, &syllables(5));
+        assert_eq!(v.vocoder.synth.idx, 4, "cinque sillabe: quinta nota");
+        run(&mut v, &vec![0.0; 48_000]);
+        run(&mut v, &syllables(2));
+        assert_eq!(v.vocoder.synth.idx, 1, "dopo la pausa riparte da capo");
+    }
+
+    #[test]
+    fn song_sings_the_melody_note() {
+        // Voce fissa a 220 Hz (La): sulla prima nota di All Star (Fa) deve uscire un Fa.
+        let mut v = VoiceFx::new(with(VoiceTone::Normale, VoiceVocoder::AllStar, VoiceColor::Nessuno, VoiceSpace::Nessuno), 100.0, 0.0);
+        run(&mut v, &sine(220.0, 0.3, 24_000));
+        // La voce (La, 57) viene portata sul Fa più vicino (53): rapporto 2^(-4/12).
+        let r = v.vocoder.sing_shift.ratio;
+        assert!((r - 2f32.powf(-4.0 / 12.0)).abs() < 0.01, "rapporto {r}");
     }
 
     #[test]
@@ -1206,7 +1375,6 @@ mod tests {
             VoiceVocoder::BlueDaBaDee,
             VoiceVocoder::Lacrimosa,
             VoiceVocoder::IMissTheRage,
-            VoiceVocoder::FaccettaNera,
             VoiceVocoder::AllStar,
             VoiceVocoder::TheNextEpisode,
             VoiceVocoder::Macarena,
