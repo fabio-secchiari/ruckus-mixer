@@ -73,6 +73,7 @@
       {#each VOICE_GROUPS as g (g.key)}
         <section class="panel group" class:wide={g.options.length > 6} aria-label={g.label}>
           <span class="label">{g.label}</span>
+          {#if g.key === "vocoder"}<small class="hint">Canzoni: dì le parole, ogni sillaba prende la nota successiva. Dopo una pausa si riparte da capo.</small>{/if}
           <div class="tiles">
             {#each g.options as o (o.id)}
               {@const action = `voice:${g.key}:${o.id}`}
@@ -116,6 +117,7 @@
   .group { display: grid; gap: 10px; }
   /* Il vocoder ha molte canzoni: su schermi larghi prende due colonne, così la scheda non scorre. */
   @media (min-width: 900px) { .group.wide { grid-column: span 2; } }
+  .hint { color: var(--muted); font-size: 11.5px; line-height: 1.35; margin-top: -4px; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
   .tile {
     position: relative; display: grid; gap: 3px; align-content: start; text-align: left; min-height: 64px; padding: 9px 10px;
