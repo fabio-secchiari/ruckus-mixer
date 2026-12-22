@@ -37,8 +37,24 @@ pub enum VoiceVocoder {
     Robot,
     /// Melodia di Korobeiniki (tema di Tetris), canto popolare di pubblico dominio.
     Tetris,
-    /// Do minore con il basso che scende Do-Si♭-La♭-Sol a 80 BPM, il giro dei vocoder "gangster".
+    /// Melodia del ritornello di "Gangsta's Paradise" (Coolio feat. L.V.), in Sol minore.
     Gangster,
+    /// Melodia di "Carol of the Bells" (Shchedryk, Mykola Leontovych, 1914 — pubblico dominio).
+    CarolOfTheBells,
+    /// Ritornello di "Blue (Da Ba Dee)" (Eiffel 65), in Sol minore.
+    BlueDaBaDee,
+    /// Incipit *"Lacrimosa dies illa"* dal Requiem K. 626 di Mozart (1791 — pubblico dominio), in Re minore.
+    Lacrimosa,
+    /// Hook *"I miss the rage"* dalla versione di Mario Judah, in Sol minore.
+    IMissTheRage,
+    /// Incipit *"Faccetta nera, bell'abissina"*, in Do maggiore.
+    FaccettaNera,
+    /// Strofa *"Somebody once told me"* di "All Star" (Smash Mouth), in Fa maggiore.
+    AllStar,
+    /// Riff synth *"da-da-da-da"* di "The Next Episode" (Dr. Dre), in La minore.
+    TheNextEpisode,
+    /// Ritornello *"Dale a tu cuerpo alegría Macarena"* (Los Del Río), in Do maggiore.
+    Macarena,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
@@ -516,13 +532,196 @@ const TETRIS: &[Step] = &[
     n1(57, 1.5),
 ];
 
-/// Coro "gangster": Do minore con il basso che scende Do, Si♭, La♭, Sol (Cm, Cm/B♭, A♭, G),
-/// due battiti per accordo a 80 BPM. È una progressione armonica comune, non una melodia.
+/// Ritornello di "Gangsta's Paradise" (Coolio feat. L.V.):
+/// "Been spending most our lives / Living in a gangsta's paradise".
+/// Melodia in Sol minore (G4=67, F4=65, Eb4=63, D4=62, C4=60), con lo stesso
+/// schema di Tetris ma su note singole (n1) invece che su accordi (ch).
 const GANGSTER: &[Step] = &[
-    ch([36, 48, 55, 60, 63], 2.0), // Do minore
-    ch([34, 48, 55, 60, 63], 2.0), // Do minore con Si♭ al basso
-    ch([32, 48, 56, 60, 63], 2.0), // La♭
-    ch([31, 47, 55, 59, 62], 2.0), // Sol
+    // "Been spending most our lives"
+    n1(67, 0.5), // G4  – Been
+    n1(67, 0.5), // G4  – spen-
+    n1(67, 0.5), // G4  – -ding
+    n1(63, 0.5), // Eb4 – most
+    n1(65, 0.5), // F4  – our
+    n1(67, 1.5), // G4  – lives (tenuto)
+    // "Living in a gangsta's paradise"
+    n1(65, 0.5), // F4  – Li-
+    n1(63, 0.5), // Eb4 – -vin'
+    n1(62, 0.5), // D4  – in
+    n1(60, 0.5), // C4  – a
+    n1(62, 0.5), // D4  – gang-
+    n1(63, 0.5), // Eb4 – -sta's
+    n1(65, 0.5), // F4  – pa-
+    n1(67, 0.5), // G4  – -ra-
+    n1(65, 1.0), // F4  – -dise
+    REST,
+];
+
+/// Carol of the Bells (Shchedryk, Mykola Leontovych, 1914 — pubblico dominio).
+/// Motivo principale "Hark! how the bells" in La minore: C5-B4-C5-A4 (72-71-72-69),
+/// ripetuto 3 volte, poi la variazione "Sweet silver bells" G4-A4-B4-C5 (67-69-71-72).
+const CAROL: &[Step] = &[
+    // "Hark! how the bells" – C-B-C-A (ostinato, ripetuto 3 volte)
+    n1(72, 0.5), // C5  – Hark
+    n1(71, 0.5), // B4  – how
+    n1(72, 0.5), // C5  – the
+    n1(69, 0.5), // A4  – bells
+    n1(72, 0.5), // C5
+    n1(71, 0.5), // B4
+    n1(72, 0.5), // C5
+    n1(69, 0.5), // A4
+    n1(72, 0.5), // C5
+    n1(71, 0.5), // B4
+    n1(72, 0.5), // C5
+    n1(69, 0.5), // A4
+    // "Sweet silver bells" – G-A-B-C (variazione)
+    n1(67, 0.5), // G4  – Sweet
+    n1(69, 0.5), // A4  – sil-
+    n1(71, 0.5), // B4  – -ver
+    n1(72, 0.5), // C5  – bells
+    REST,
+];
+
+/// Ritornello di "Blue (Da Ba Dee)" (Eiffel 65).
+/// "I'm blue da ba dee da ba di" in Sol minore (G4=67, F4=65, Eb4=63, D4=62, C4=60, D5=74, C5=72).
+/// La discesa cromatica G-F-Eb-D-C è il cuore del ritornello.
+const BLUE: &[Step] = &[
+    // "I'm blue" – G4 F4 Eb4 (discesa)
+    n1(67, 0.5), // G4  – I'm
+    n1(65, 0.5), // F4  – blue
+    n1(63, 0.5), // Eb4 – (blue)
+    // "da ba dee da ba di" – D4 C4 D4 Eb4 F4 G4
+    n1(62, 0.5), // D4  – da
+    n1(60, 0.5), // C4  – ba
+    n1(62, 0.5), // D4  – dee
+    n1(63, 0.5), // Eb4 – da
+    n1(65, 0.5), // F4  – ba
+    n1(67, 0.5), // G4  – di
+    // ripetizione "da ba dee da ba di" (più acuta)
+    n1(74, 0.5), // D5  – da
+    n1(72, 0.5), // C5  – ba
+    n1(74, 0.5), // D5  – dee
+    n1(72, 0.5), // C5  – da
+    n1(67, 0.5), // G4  – ba
+    n1(65, 1.0), // F4  – di (tenuto)
+    REST,
+];
+
+/// Incipit *"Lacrimosa dies illa"* dal Requiem K. 626 di Mozart (1791 — pubblico dominio).
+/// Melodia del soprano in Re minore: A4-A4-A4-G4-F4-E4-F4-D4 (69-69-69-67-65-64-65-62).
+/// Tre note ribattute sulla dominante (La), discesa e caduta finale sulla tonica (Re).
+const LACRIMOSA: &[Step] = &[
+    n1(69, 1.0), // A4  – La-
+    n1(69, 0.5), // A4  – -cri-
+    n1(69, 0.5), // A4  – -mo-
+    n1(67, 1.0), // G4  – -sa
+    n1(65, 0.5), // F4  – di-
+    n1(64, 0.5), // E4  – -es
+    n1(65, 1.0), // F4  – il-
+    n1(62, 1.5), // D4  – -la (caduta finale, tenuta)
+    REST,
+];
+
+/// Hook *"I miss the rage"* dalla versione di Mario Judah.
+/// Melodia in Sol minore (G4=67, A4=69, Bb4=70, F4=65), zona stretta (3 semitoni)
+/// per riprodurre la semplicità ipnotica dell'hook originale.
+/// La frase è ripetuta due volte con una discesa finale.
+const IMISS_THE_RAGE: &[Step] = &[
+    // "I miss the rage" (prima volta)
+    n1(67, 0.5), // G4  – I
+    n1(67, 0.5), // G4  – miss
+    n1(69, 0.5), // A4  – the
+    n1(70, 1.0), // Bb4 – rage
+    // "I miss the rage" (seconda volta, leggermente variata)
+    n1(69, 0.5), // A4  – I
+    n1(67, 0.5), // G4  – miss
+    n1(65, 0.5), // F4  – the
+    n1(67, 1.0), // G4  – rage
+    REST,
+];
+
+/// Incipit *"Faccetta nera, bell'abissina"* in Do maggiore.
+/// Melodia da marcia, 120 BPM. Note: G4=67, A4=69, B4=71, C5=72, E4=64.
+const FACCETTA_NERA: &[Step] = &[
+    // "Faccetta nera"
+    n1(67, 0.5), // G4 – Fac
+    n1(67, 0.5), // G4 – cet
+    n1(69, 0.5), // A4 – ta
+    n1(71, 0.5), // B4 – ne
+    n1(67, 1.0), // G4 – ra
+    // "bell'abissina"
+    n1(69, 0.5), // A4 – bel
+    n1(71, 0.5), // B4 – l'a
+    n1(72, 0.5), // C5 – bis
+    n1(71, 0.5), // B4 – si
+    n1(67, 1.0), // G4 – na
+    REST,
+];
+
+/// Strofa *"Somebody once told me the world is gonna roll me"* di "All Star" (Smash Mouth).
+/// Melodia in Fa maggiore (F4=65, G4=67, A4=69, Bb4=70), 104 BPM.
+const ALL_STAR: &[Step] = &[
+    // "Somebody once told me"
+    n1(65, 0.5), // F4 – Some
+    n1(65, 0.5), // F4 – bo
+    n1(67, 0.5), // G4 – dy
+    n1(69, 1.0), // A4 – once (enfasi)
+    n1(70, 0.5), // Bb4 – told
+    n1(69, 1.0), // A4 – me
+    // "the world is gonna roll me"
+    n1(65, 0.5), // F4 – the
+    n1(65, 0.5), // F4 – world
+    n1(67, 0.5), // G4 – is
+    n1(69, 1.0), // A4 – gon-
+    n1(70, 0.5), // Bb4 – na
+    n1(69, 0.5), // A4 – roll
+    n1(67, 1.5), // G4 – me (tenuto)
+    REST,
+];
+
+/// Riff synth *"da-da-da-da"* di "The Next Episode" (Dr. Dre).
+/// Riff in La minore (A4=69, G#4=68), 16 note in 4 battiti a 93 BPM.
+/// Il pattern alterna due note ribattute, come il riff originale.
+const THE_NEXT_EPISODE: &[Step] = &[
+    n1(71, 0.25), // B4
+    n1(71, 0.25), // B4
+    n1(69, 0.25), // A4
+    n1(69, 0.25), // A4
+    n1(71, 0.25), // B4
+    n1(71, 0.25), // B4
+    n1(69, 0.25), // A4
+    n1(69, 0.25), // A4
+    n1(71, 0.25), // B4
+    n1(71, 0.25), // B4
+    n1(69, 0.25), // A4
+    n1(69, 0.25), // A4
+    n1(71, 0.25), // B4
+    n1(71, 0.25), // B4
+    n1(69, 0.25), // A4
+    n1(69, 0.25), // A4
+    REST,
+];
+
+/// Ritornello *"Dale a tu cuerpo alegría Macarena"* (Los Del Río).
+/// Melodia in Do maggiore (G4=67, A4=69, B4=71, E4=64), 103 BPM.
+const MACARENA: &[Step] = &[
+    // "Dale a tu cuerpo"
+    n1(67, 0.5), // G4 – Da
+    n1(67, 0.5), // G4 – le
+    n1(69, 0.5), // A4 – a
+    n1(71, 0.5), // B4 – tu
+    n1(67, 0.5), // G4 – cuer
+    n1(64, 1.0), // E4 – po
+    // "alegría Macarena"
+    n1(67, 0.5), // G4 – a
+    n1(67, 0.5), // G4 – le
+    n1(69, 0.5), // A4 – grí
+    n1(71, 0.5), // B4 – a
+    n1(67, 0.5), // G4 – Ma
+    n1(64, 0.5), // E4 – ca
+    n1(67, 0.5), // G4 – re
+    n1(64, 1.0), // E4 – na
+    REST,
 ];
 
 /// Una nota fissa: la classica voce da robot.
@@ -804,6 +1003,14 @@ impl VoiceFx {
                 VoiceVocoder::Robot => self.vocoder.synth.set(ROBOT, 120.0),
                 VoiceVocoder::Tetris => self.vocoder.synth.set(TETRIS, 150.0),
                 VoiceVocoder::Gangster => self.vocoder.synth.set(GANGSTER, 80.0),
+                VoiceVocoder::CarolOfTheBells => self.vocoder.synth.set(CAROL, 130.0),
+                VoiceVocoder::BlueDaBaDee => self.vocoder.synth.set(BLUE, 130.0),
+                VoiceVocoder::Lacrimosa => self.vocoder.synth.set(LACRIMOSA, 80.0),
+                VoiceVocoder::IMissTheRage => self.vocoder.synth.set(IMISS_THE_RAGE, 78.0),
+                VoiceVocoder::FaccettaNera => self.vocoder.synth.set(FACCETTA_NERA, 120.0),
+                VoiceVocoder::AllStar => self.vocoder.synth.set(ALL_STAR, 104.0),
+                VoiceVocoder::TheNextEpisode => self.vocoder.synth.set(THE_NEXT_EPISODE, 93.0),
+                VoiceVocoder::Macarena => self.vocoder.synth.set(MACARENA, 103.0),
                 VoiceVocoder::Nessuno => {}
             }
         }
@@ -815,6 +1022,22 @@ impl VoiceFx {
             VoiceVocoder::Tetris
         } else if std::ptr::eq(seq, GANGSTER) {
             VoiceVocoder::Gangster
+        } else if std::ptr::eq(seq, CAROL) {
+            VoiceVocoder::CarolOfTheBells
+        } else if std::ptr::eq(seq, BLUE) {
+            VoiceVocoder::BlueDaBaDee
+        } else if std::ptr::eq(seq, LACRIMOSA) {
+            VoiceVocoder::Lacrimosa
+        } else if std::ptr::eq(seq, IMISS_THE_RAGE) {
+            VoiceVocoder::IMissTheRage
+        } else if std::ptr::eq(seq, FACCETTA_NERA) {
+            VoiceVocoder::FaccettaNera
+        } else if std::ptr::eq(seq, ALL_STAR) {
+            VoiceVocoder::AllStar
+        } else if std::ptr::eq(seq, THE_NEXT_EPISODE) {
+            VoiceVocoder::TheNextEpisode
+        } else if std::ptr::eq(seq, MACARENA) {
+            VoiceVocoder::Macarena
         } else {
             VoiceVocoder::Robot
         }
@@ -927,7 +1150,19 @@ mod tests {
 
     #[test]
     fn vocoder_follows_voice_and_stays_silent_otherwise() {
-        for voc in [VoiceVocoder::Tetris, VoiceVocoder::Gangster, VoiceVocoder::Robot] {
+        for voc in [
+            VoiceVocoder::Tetris,
+            VoiceVocoder::Gangster,
+            VoiceVocoder::CarolOfTheBells,
+            VoiceVocoder::BlueDaBaDee,
+            VoiceVocoder::Lacrimosa,
+            VoiceVocoder::IMissTheRage,
+            VoiceVocoder::FaccettaNera,
+            VoiceVocoder::AllStar,
+            VoiceVocoder::TheNextEpisode,
+            VoiceVocoder::Macarena,
+            VoiceVocoder::Robot,
+        ] {
             let mut v = VoiceFx::new(with(VoiceTone::Normale, voc, VoiceColor::Nessuno, VoiceSpace::Nessuno), 100.0, 0.0);
             let silent = run(&mut v, &vec![0.0; 24_000]);
             assert!(silent.iter().all(|s| s.abs() < 1e-3), "{voc:?}: senza voce tace");
@@ -962,7 +1197,20 @@ mod tests {
     fn every_combination_is_finite_and_bounded() {
         let x = noise(24_000);
         let tones = [VoiceTone::Normale, VoiceTone::Maschile, VoiceTone::Demone, VoiceTone::Personalizzato, VoiceTone::Autotune];
-        let vocs = [VoiceVocoder::Nessuno, VoiceVocoder::Robot, VoiceVocoder::Tetris, VoiceVocoder::Gangster];
+        let vocs = [
+            VoiceVocoder::Nessuno,
+            VoiceVocoder::Robot,
+            VoiceVocoder::Tetris,
+            VoiceVocoder::Gangster,
+            VoiceVocoder::CarolOfTheBells,
+            VoiceVocoder::BlueDaBaDee,
+            VoiceVocoder::Lacrimosa,
+            VoiceVocoder::IMissTheRage,
+            VoiceVocoder::FaccettaNera,
+            VoiceVocoder::AllStar,
+            VoiceVocoder::TheNextEpisode,
+            VoiceVocoder::Macarena,
+        ];
         let colors = [VoiceColor::Nessuno, VoiceColor::Radio, VoiceColor::Alieno];
         let spaces = [VoiceSpace::Nessuno, VoiceSpace::Eco, VoiceSpace::Caverna];
         for t in tones {
