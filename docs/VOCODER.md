@@ -20,6 +20,66 @@ cargo run --release -p ruckus-dsp --example voice_demo -- voce.wav uscita.wav ga
 
 Cambi una nota in `voice.rs`, rilanci il comando e riascolti `uscita.wav`.
 
+## Il suono del vocoder (dalla 0.3.6)
+
+Questa è la nota da passare a chi lavora sul vocoder in un'altra chat. Le melodie e il motore a tempo
+sono rimasti quelli della 0.3.2/0.3.5: è cambiato solo il **timbro**. Tutto il codice è in
+`crates/ruckus-dsp/src/voice.rs`, nelle strutture `Synth`, `Chorus` e `Vocoder`.
+
+Il percorso del segnale è questo:
+
+```
+voce ──► 24 bande (analisi) ──► inviluppo per banda ─┐
+                                                     ├─► somma ─► guadagno automatico ─► coro + stanza ─► + consonanti ─► limitatore ─► uscita
+synth ─► 24 bande (stesse) ──────────────────────────┘
+```
+
+| Parte | Prima (0.3.5) | Ora (0.3.6) | Perché |
+|---|---|---|---|
+| Oscillatori per nota | 2 denti di sega, ±7 cent | 3 denti di sega, 0 e ±10 cent (`DETUNE`) | suono più largo, da ensemble |
+| Corpo | niente | onda quadra sulla nota più bassa del passo (`BODY` = 0,5) | più pieno sui medi bassi |
+| Rumore nel carrier | niente | rumore bianco (`CARRIER_NOISE` = 0,12) | le consonanti passano dalle bande alte e le parole si capiscono meglio |
+| Cambio di nota | salto secco | volume in ~6 ms, glide di frequenza in ~8 ms | niente scatti né click |
+| Bande | 20, 120–7000 Hz, Q 5 (due passaggi) | 24, 100–10000 Hz, Q 3,5 (due passaggi) | si sovrappongono: 1,8 dB di buchi tra una banda e l'altra invece di 4,5, e c'è l'aria sopra i 7 kHz |
+| Volume | `(out * 9).tanh() * 0.8`: saturava sempre | guadagno automatico (`VOC_LOUDNESS` = 0,9 volte la voce) più un limitatore e un soft clip a 0,8 | gli accordi non si impastano più in distorsione |
+| Rifinitura | niente | coro leggero (2 copie a 12 ms ± 3 ms) e riverbero corto (feedback 0,72), solo sulle canzoni | come nei video, dove il vocoder non è mai "nudo" |
+| Robot | | stessa catena, ma senza coro né riverbero | resta secco |
+
+Le misure (con `voice_demo` su frasi di prova):
+- il volume d'uscita è circa quello della voce che entra (rms 0,09–0,13 su una voce a 0,11);
+- il limitatore interviene su meno dello 0,3% dei campioni;
+- la CPU sale da circa il 4% al 5% di un core.
+
+Per regolarlo a orecchio basta toccare le costanti in cima a quelle strutture: `DETUNE`, `BODY`,
+`CARRIER_NOISE`, `BAND_Q`, `BAND_LO`/`BAND_HI`, `VOC_LOUDNESS`, e in `Vocoder::process` i due valori del
+riverbero (0,72) e del coro (0,35).
+
+Il test `vocoder_level_follows_voice_without_clipping` controlla che il volume segua la voce
+(tra 0,4 e 2 volte) e non superi mai 1.
+
+## Prossimo passo: le canzoni dai file MIDI (da fare)
+
+L'idea è che i file `.mid` non stiano nella repo, per non ridistribuire materiale protetto. Ognuno
+li mette in una cartella sul proprio PC e Ruckus li legge. Il piano:
+
+1. **Lettura.** Si usa una libreria Rust per i MIDI (per esempio `midly`) e si sceglie una traccia
+   del file, quella della melodia. Le note diventano `Step` (fino a `MAX_NOTES` note insieme, che
+   va alzato a 8) e il BPM si prende dal file. La conversione si fa una volta sola, al caricamento,
+   fuori dal thread audio.
+2. **Ottava.** Il brano si sposta di ottave intere finché la melodia sta intorno a 55–70 MIDI,
+   vicino alla voce parlata.
+3. **Motore.** È lo stesso di ora: la melodia va avanti a tempo solo mentre parli.
+4. **Interfaccia.** Nella scheda Voce c'è una cartella "Canzoni MIDI", come quella della
+   soundboard, e ogni file compare come un vocoder in più, con la sua scorciatoia.
+5. **Velocity e glide** dal file, in un secondo momento.
+
+Per lavorarci servono:
+- i file `.mid`, da tenere fuori dalla repo;
+- per ognuno, quale traccia o canale è la melodia e quale parte della canzone si vuole, per esempio
+  "solo il ritornello";
+- se esiste, la versione locale di `voice.rs` con `GangsterFull`, la variante da 5 note di accordo
+  più la melodia che il logbook di DeepSeek giudicava migliore. Non è nella repo.
+
 ---
 
 ## ✅ Completati

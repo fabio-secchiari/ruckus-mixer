@@ -433,6 +433,11 @@ impl Reverb {
         Self { combs, allpasses, feedback: 0.84 }
     }
 
+    /// Riverbero con coda più corta (feedback più basso), per esempio una stanza.
+    fn with_feedback(feedback: f32) -> Self {
+        Self { feedback, ..Self::new() }
+    }
+
     fn reset(&mut self) {
         for c in &mut self.combs {
             c.buf.fill(0.0);
@@ -468,7 +473,7 @@ impl Reverb {
 // Vocoder: la voce dà la forma (inviluppo per banda), un sintetizzatore dà le note.
 // ---------------------------------------------------------------------------
 
-const BANDS: usize = 20;
+const BANDS: usize = 24;
 const MAX_NOTES: usize = 5;
 
 /// Un passo della sequenza: note MIDI (0 = nessuna) e durata in battiti.
@@ -715,26 +720,46 @@ struct Osc {
     inc: f32,
 }
 
+/// Correzione polyBLEP: toglie l'aliasing dagli spigoli delle onde (meno "ronzio digitale").
+#[inline]
+fn blep(t: f32, dt: f32) -> f32 {
+    if t < dt {
+        let x = t / dt;
+        x + x - x * x - 1.0
+    } else if t > 1.0 - dt {
+        let x = (t - 1.0) / dt;
+        x * x + x + x + 1.0
+    } else {
+        0.0
+    }
+}
+
 impl Osc {
-    /// Dente di sega con correzione polyBLEP (meno "ronzio digitale").
     #[inline]
-    fn saw(&mut self) -> f32 {
-        let t = self.phase;
-        let dt = self.inc;
-        let mut y = 2.0 * t - 1.0;
-        if dt > 0.0 {
-            if t < dt {
-                let x = t / dt;
-                y -= x + x - x * x - 1.0;
-            } else if t > 1.0 - dt {
-                let x = (t - 1.0) / dt;
-                y -= x * x + x + x + 1.0;
-            }
-        }
-        self.phase += dt;
+    fn tick(&mut self) {
+        self.phase += self.inc;
         if self.phase >= 1.0 {
             self.phase -= 1.0;
         }
+    }
+
+    /// Dente di sega.
+    #[inline]
+    fn saw(&mut self) -> f32 {
+        let (t, dt) = (self.phase, self.inc);
+        let y = 2.0 * t - 1.0 - blep(t, dt);
+        self.tick();
+        y
+    }
+
+    /// Onda quadra: dà "corpo" alla nota più bassa.
+    #[inline]
+    fn square(&mut self) -> f32 {
+        let (t, dt) = (self.phase, self.inc);
+        let mut y = if t < 0.5 { 1.0 } else { -1.0 };
+        y += blep(t, dt);
+        y -= blep((t + 0.5).fract(), dt);
+        self.tick();
         y
     }
 }
@@ -743,18 +768,53 @@ fn midi_to_inc(n: u8) -> f32 {
     440.0 * 2f32.powf((n as f32 - 69.0) / 12.0) / SR
 }
 
+/// Tre denti di sega per nota, stonati di ±10 cent: suono largo, da ensemble.
+const DETUNE: [f32; 3] = [1.0, 1.005_79, 0.994_24];
+/// Quanto rumore entra nel carrier: fa passare le consonanti (s, t, f) attraverso le bande alte.
+const CARRIER_NOISE: f32 = 0.12;
+/// Livello dell'onda quadra sulla nota più bassa.
+const BODY: f32 = 0.5;
+
+/// Una voce del sintetizzatore: tre oscillatori, il volume e la frequenza si muovono
+/// in modo graduale (niente scatti ai cambi di nota).
+#[derive(Clone, Copy, Default)]
+struct SynthVoice {
+    oscs: [Osc; 3],
+    body: Osc,
+    /// Frequenza attuale e quella verso cui scivola (in incrementi di fase).
+    inc: f32,
+    target_inc: f32,
+    gain: f32,
+    target_gain: f32,
+}
+
 struct Synth {
     seq: &'static [Step],
     bpm: f32,
     idx: usize,
     t: f32,
-    oscs: [[Osc; 2]; MAX_NOTES],
-    active: usize,
+    voices: [SynthVoice; MAX_NOTES],
+    /// Indice della nota più bassa del passo (riceve anche l'onda quadra).
+    lowest: usize,
+    /// Coefficienti di smussamento per volume (~6 ms) e glide di frequenza (~8 ms).
+    gain_k: f32,
+    glide_k: f32,
+    seed: u32,
 }
 
 impl Synth {
     fn new() -> Self {
-        let mut s = Self { seq: ROBOT, bpm: 120.0, idx: 0, t: 0.0, oscs: [[Osc::default(); 2]; MAX_NOTES], active: 0 };
+        let mut s = Self {
+            seq: ROBOT,
+            bpm: 120.0,
+            idx: 0,
+            t: 0.0,
+            voices: [SynthVoice::default(); MAX_NOTES],
+            lowest: 0,
+            gain_k: (-1.0 / (0.006 * SR)).exp(),
+            glide_k: (-1.0 / (0.008 * SR)).exp(),
+            seed: 0x1234_5678,
+        };
         s.load_step();
         s
     }
@@ -769,19 +829,31 @@ impl Synth {
 
     fn load_step(&mut self) {
         let step = self.seq[self.idx % self.seq.len()];
-        self.active = 0;
+        let mut lowest = (u8::MAX, 0);
         for (k, &n) in step.notes.iter().enumerate() {
+            let v = &mut self.voices[k];
             if n > 0 {
                 let inc = midi_to_inc(n);
-                // Due oscillatori leggermente stonati tra loro: suono più largo, da coro.
-                self.oscs[k][0].inc = inc * 1.004;
-                self.oscs[k][1].inc = inc * 0.996;
-                self.active += 1;
+                if v.gain < 1e-3 {
+                    // La voce era spenta: parte subito alla nota giusta, senza glide dal nulla.
+                    v.inc = inc;
+                }
+                v.target_inc = inc;
+                v.target_gain = 1.0;
+                if n < lowest.0 {
+                    lowest = (n, k);
+                }
             } else {
-                self.oscs[k][0].inc = 0.0;
-                self.oscs[k][1].inc = 0.0;
+                v.target_gain = 0.0;
             }
         }
+        self.lowest = lowest.1;
+    }
+
+    #[inline]
+    fn noise(&mut self) -> f32 {
+        self.seed = self.seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (self.seed >> 8) as f32 / (1u32 << 23) as f32 - 1.0
     }
 
     /// `advance`: la melodia va avanti solo mentre parli, così "canti" la canzone.
@@ -796,18 +868,89 @@ impl Synth {
                 self.load_step();
             }
         }
-        if self.active == 0 {
+        let (gk, ik) = (self.gain_k, self.glide_k);
+        let mut y = 0.0;
+        let mut power = 0.0;
+        for (k, v) in self.voices.iter_mut().enumerate() {
+            v.gain = v.target_gain + (v.gain - v.target_gain) * gk;
+            if v.gain < 1e-4 {
+                continue;
+            }
+            v.inc = v.target_inc + (v.inc - v.target_inc) * ik;
+            let mut s = 0.0;
+            for (o, d) in v.oscs.iter_mut().zip(DETUNE) {
+                o.inc = v.inc * d;
+                s += o.saw();
+            }
+            power += 3.0 * v.gain * v.gain;
+            if k == self.lowest {
+                v.body.inc = v.inc;
+                s += v.body.square() * BODY;
+                power += BODY * BODY * v.gain * v.gain;
+            }
+            y += s * v.gain;
+        }
+        if power < 1e-6 {
             return 0.0;
         }
-        let mut y = 0.0;
-        for pair in self.oscs.iter_mut() {
-            if pair[0].inc > 0.0 {
-                y += pair[0].saw() + pair[1].saw();
-            }
-        }
-        y / (self.active as f32 * 2.0).sqrt()
+        // Volume costante qualunque sia il numero di note; il rumore segue il volume delle note.
+        let level = power.sqrt();
+        y / level + self.noise() * CARRIER_NOISE * level.min(1.0)
     }
 }
+
+/// Coro leggero: due copie ritardate di poco e modulate lentamente.
+struct Chorus {
+    buf: Vec<f32>,
+    i: usize,
+    phase: [f32; 2],
+}
+
+const CHORUS_LEN: usize = 2048;
+
+impl Chorus {
+    fn new() -> Self {
+        Self { buf: vec![0.0; CHORUS_LEN], i: 0, phase: [0.0, 0.37] }
+    }
+
+    fn reset(&mut self) {
+        self.buf.fill(0.0);
+    }
+
+    #[inline]
+    fn read(&self, delay: f32) -> f32 {
+        let pos = self.i as f32 - delay + CHORUS_LEN as f32;
+        let i0 = pos as usize;
+        let frac = pos - i0 as f32;
+        let a = self.buf[i0 % CHORUS_LEN];
+        let b = self.buf[(i0 + 1) % CHORUS_LEN];
+        a + (b - a) * frac
+    }
+
+    #[inline]
+    fn process(&mut self, x: f32) -> f32 {
+        self.buf[self.i] = x;
+        const RATES: [f32; 2] = [0.71, 1.13];
+        let mut wet = 0.0;
+        for (k, rate) in RATES.into_iter().enumerate() {
+            let p = (self.phase[k] + rate / SR).fract();
+            self.phase[k] = p;
+            // 12 ms ± 3 ms
+            let d = (0.012 + 0.003 * (TAU * p).sin()) * SR;
+            wet += self.read(d);
+        }
+        self.i = (self.i + 1) % CHORUS_LEN;
+        x * 0.75 + wet * 0.35
+    }
+}
+
+/// Bande del vocoder: si sovrappongono (Q 3,5 con due passaggi), così tra una e l'altra
+/// non restano buchi (circa 2 dB di ondulazione invece di 4,5).
+const BAND_LO: f32 = 100.0;
+const BAND_HI: f32 = 10_000.0;
+const BAND_Q: f32 = 3.5;
+/// Volume del vocoder rispetto alla voce che entra.
+const VOC_LOUDNESS: f32 = 0.9;
 
 struct Vocoder {
     coeffs: [Coeffs; BANDS],
@@ -819,15 +962,27 @@ struct Vocoder {
     sib_c: Coeffs,
     sib_s: State,
     voice_env: f32,
+    /// Volume medio (quadratico) della voce e del vocoder grezzo, per il guadagno automatico.
+    voice_pow: f32,
+    out_pow: f32,
+    pow_k: f32,
+    gain: f32,
+    gain_k: f32,
+    /// Limitatore: inviluppo dei picchi.
+    peak: f32,
+    peak_release: f32,
+    /// Rifinitura per le canzoni (non per il robot): coro e riverbero corto.
+    finish: bool,
+    chorus: Chorus,
+    room: Reverb,
     synth: Synth,
 }
 
 impl Vocoder {
     fn new() -> Self {
-        let (lo, hi) = (120.0f32, 7000.0f32);
         let coeffs = std::array::from_fn(|b| {
-            let f = lo * (hi / lo).powf(b as f32 / (BANDS - 1) as f32);
-            Coeffs::bandpass(f, 5.0, SR)
+            let f = BAND_LO * (BAND_HI / BAND_LO).powf(b as f32 / (BANDS - 1) as f32);
+            Coeffs::bandpass(f, BAND_Q, SR)
         });
         Self {
             coeffs,
@@ -839,6 +994,16 @@ impl Vocoder {
             sib_c: Coeffs::highpass(5000.0, 0.7, SR),
             sib_s: State::default(),
             voice_env: 0.0,
+            voice_pow: 0.0,
+            out_pow: 0.0,
+            pow_k: (-1.0 / (0.05 * SR)).exp(),
+            gain: 7.0,
+            gain_k: (-1.0 / (0.25 * SR)).exp(),
+            peak: 0.0,
+            peak_release: (-1.0 / (0.08 * SR)).exp(),
+            finish: true,
+            chorus: Chorus::new(),
+            room: Reverb::with_feedback(0.72),
             synth: Synth::new(),
         }
     }
@@ -851,17 +1016,23 @@ impl Vocoder {
         }
         self.sib_s.reset();
         self.voice_env = 0.0;
+        self.voice_pow = 0.0;
+        self.out_pow = 0.0;
+        self.gain = 7.0;
+        self.peak = 0.0;
+        self.chorus.reset();
+        self.room.reset();
     }
 
     #[inline]
     fn process(&mut self, voice: f32) -> f32 {
         let a = voice.abs();
         self.voice_env = if a > self.voice_env { a } else { a + (self.voice_env - a) * 0.9995 };
-        let carrier = self.synth.next(self.voice_env > 0.01);
+        let talking = self.voice_env > 0.01;
+        let carrier = self.synth.next(talking);
         let mut out = 0.0;
         for b in 0..BANDS {
             let c = &self.coeffs[b];
-            // Due passaggi per banda: bande più separate, voce più comprensibile.
             let [m0, m1] = &mut self.modulator[b];
             let m = m1.run(c, m0.run(c, voice));
             let [k0, k1] = &mut self.carrier[b];
@@ -871,9 +1042,44 @@ impl Vocoder {
             self.env[b] = level + (self.env[b] - level) * coeff;
             out += k * self.env[b];
         }
+
+        // Guadagno automatico: il vocoder esce forte quanto la voce (per VOC_LOUDNESS),
+        // senza saturare. Si aggiorna solo mentre parli, così nelle pause non "pompa".
+        let pk = self.pow_k;
+        self.voice_pow = voice * voice + (self.voice_pow - voice * voice) * pk;
+        self.out_pow = out * out + (self.out_pow - out * out) * pk;
+        if talking && self.out_pow > 1e-9 {
+            let want = (VOC_LOUDNESS * (self.voice_pow / self.out_pow).sqrt()).clamp(0.5, 60.0);
+            self.gain = want + (self.gain - want) * self.gain_k;
+        }
+        let mut y = out * self.gain;
+
+        if self.finish {
+            y = self.chorus.process(y);
+            y += self.room.process(y) * 0.35;
+        }
+
         // Le consonanti (s, t, f) non hanno note: le lasciamo passare un po' dalla voce originale.
-        let sib = self.sib_s.run(&self.sib_c, voice) * 0.4;
-        (out * 9.0).tanh() * 0.8 + sib
+        y += self.sib_s.run(&self.sib_c, voice) * 0.4;
+
+        // Limitatore: abbassa il volume sui picchi invece di distorcere.
+        let p = y.abs();
+        self.peak = if p > self.peak { p } else { p + (self.peak - p) * self.peak_release };
+        if self.peak > 0.8 {
+            y *= 0.8 / self.peak;
+        }
+        soft_clip(y)
+    }
+}
+
+/// Lineare fino a 0,8, poi curva morbidamente verso 1: sicurezza contro gli ultimi picchi.
+#[inline]
+fn soft_clip(y: f32) -> f32 {
+    let a = y.abs();
+    if a <= 0.8 {
+        y
+    } else {
+        y.signum() * (0.8 + 0.2 * ((a - 0.8) / 0.2).tanh())
     }
 }
 
@@ -995,6 +1201,8 @@ impl VoiceFx {
                 VoiceVocoder::Nessuno => {}
             }
         }
+        // Coro e riverbero solo sulle canzoni: il robot resta secco.
+        self.vocoder.finish = settings.vocoder != VoiceVocoder::Robot;
     }
 
     fn vocoder_kind(&self) -> VoiceVocoder {
@@ -1148,6 +1356,20 @@ mod tests {
             let out = run(&mut v, &voice);
             let peak = out[12_000..].iter().fold(0.0f32, |m, s| m.max(s.abs()));
             assert!(peak > 0.05 && peak <= 1.2, "{voc:?}: con la voce esce suono, picco {peak}");
+        }
+    }
+
+    #[test]
+    fn vocoder_level_follows_voice_without_clipping() {
+        let rms = |x: &[f32]| (x.iter().map(|s| s * s).sum::<f32>() / x.len() as f32).sqrt();
+        for amp in [0.05f32, 0.2, 0.6] {
+            let mut v = VoiceFx::new(with(VoiceTone::Normale, VoiceVocoder::Gangster, VoiceColor::Nessuno, VoiceSpace::Nessuno), 100.0, 0.0);
+            let voice: Vec<f32> = sine(180.0, amp, 96_000).iter().zip(sine(700.0, amp * 0.3, 96_000)).map(|(a, b)| a + b).collect();
+            let out = run(&mut v, &voice);
+            let tail = &out[48_000..];
+            let ratio = rms(tail) / rms(&voice[48_000..]);
+            assert!(tail.iter().all(|s| s.abs() <= 1.0), "ampiezza {amp}: oltre 1");
+            assert!((0.4..2.0).contains(&ratio), "ampiezza {amp}: volume {ratio} volte la voce");
         }
     }
 
