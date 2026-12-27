@@ -474,25 +474,38 @@ impl Reverb {
 // ---------------------------------------------------------------------------
 
 const BANDS: usize = 24;
-const MAX_NOTES: usize = 5;
+/// Note che possono suonare insieme in un passo. Costa solo oscillatori (le note si sommano
+/// prima dei filtri), quindi 16 è comodo anche per gli accordi presi dai file MIDI.
+const MAX_NOTES: usize = 16;
 
-/// Un passo della sequenza: note MIDI (0 = nessuna) e durata in battiti.
+/// Un passo della sequenza: note MIDI (0 = nessuna), durata in battiti e volume (velocity, 0–1).
 #[derive(Clone, Copy)]
 struct Step {
     notes: [u8; MAX_NOTES],
     beats: f32,
+    vel: f32,
 }
 
 const fn n1(a: u8, beats: f32) -> Step {
     // Melodia raddoppiata all'ottava sotto, per un suono più pieno.
-    Step { notes: [a, a.saturating_sub(12), 0, 0, 0], beats }
+    let mut notes = [0; MAX_NOTES];
+    notes[0] = a;
+    notes[1] = a.saturating_sub(12);
+    Step { notes, beats, vel: 1.0 }
 }
 
-const fn ch(n: [u8; MAX_NOTES], beats: f32) -> Step {
-    Step { notes: n, beats }
+/// Accordo: da 1 a MAX_NOTES note (gli 0 restano spenti).
+const fn ch<const N: usize>(n: [u8; N], beats: f32) -> Step {
+    let mut notes = [0; MAX_NOTES];
+    let mut i = 0;
+    while i < N {
+        notes[i] = n[i];
+        i += 1;
+    }
+    Step { notes, beats, vel: 1.0 }
 }
 
-const REST: Step = Step { notes: [0; MAX_NOTES], beats: 0.5 };
+const REST: Step = Step { notes: [0; MAX_NOTES], beats: 0.5, vel: 1.0 };
 
 /// Korobeiniki (tema A di Tetris), un'ottava sotto per stare vicino alla voce.
 /// E=64 B=59 C=60 D=62 A=57 F=65 A'=69 G=67
@@ -712,7 +725,7 @@ const MACARENA: &[Step] = &[
 ];
 
 /// Una nota fissa: la classica voce da robot.
-const ROBOT: &[Step] = &[ch([45, 57, 0, 0, 0], 4.0)];
+const ROBOT: &[Step] = &[ch([45, 57], 4.0)];
 
 #[derive(Clone, Copy, Default)]
 struct Osc {
@@ -775,6 +788,15 @@ const CARRIER_NOISE: f32 = 0.12;
 /// Livello dell'onda quadra sulla nota più bassa.
 const BODY: f32 = 0.5;
 
+/// Vibrato leggero (M-2): 5,5 Hz, ±4 cent. Tenerlo basso, sennò le note sembrano stonate.
+const VIBRATO_HZ: f32 = 5.5;
+const VIBRATO_DEPTH: f32 = 0.002_31; // 4 cent
+/// Il vibrato entra solo sulle note tenute: arriva al massimo dopo ~250 ms dall'inizio della nota.
+const VIBRATO_DELAY_S: f32 = 0.25;
+/// Inviluppo delle note (M-3): attacco 5 ms, rilascio 40 ms.
+const NOTE_ATTACK_S: f32 = 0.005;
+const NOTE_RELEASE_S: f32 = 0.040;
+
 /// Una voce del sintetizzatore: tre oscillatori, il volume e la frequenza si muovono
 /// in modo graduale (niente scatti ai cambi di nota).
 #[derive(Clone, Copy, Default)]
@@ -784,8 +806,10 @@ struct SynthVoice {
     /// Frequenza attuale e quella verso cui scivola (in incrementi di fase).
     inc: f32,
     target_inc: f32,
-    gain: f32,
-    target_gain: f32,
+    /// Inviluppo 0–1 (attacco/rilascio) e volume della nota (velocity).
+    env: f32,
+    on: bool,
+    vel: f32,
 }
 
 struct Synth {
@@ -796,14 +820,19 @@ struct Synth {
     voices: [SynthVoice; MAX_NOTES],
     /// Indice della nota più bassa del passo (riceve anche l'onda quadra).
     lowest: usize,
-    /// Coefficienti di smussamento per volume (~6 ms) e glide di frequenza (~8 ms).
-    gain_k: f32,
+    attack_k: f32,
+    release_k: f32,
+    /// Glide di frequenza (~8 ms).
     glide_k: f32,
+    vib_phase: f32,
+    /// Da quanto (in secondi) suona il passo attuale: serve al vibrato ritardato.
+    held: f32,
     seed: u32,
 }
 
 impl Synth {
     fn new() -> Self {
+        let k = |t: f32| (-1.0 / (t * SR)).exp();
         let mut s = Self {
             seq: ROBOT,
             bpm: 120.0,
@@ -811,8 +840,11 @@ impl Synth {
             t: 0.0,
             voices: [SynthVoice::default(); MAX_NOTES],
             lowest: 0,
-            gain_k: (-1.0 / (0.006 * SR)).exp(),
-            glide_k: (-1.0 / (0.008 * SR)).exp(),
+            attack_k: k(NOTE_ATTACK_S),
+            release_k: k(NOTE_RELEASE_S),
+            glide_k: k(0.008),
+            vib_phase: 0.0,
+            held: 0.0,
             seed: 0x1234_5678,
         };
         s.load_step();
@@ -829,31 +861,45 @@ impl Synth {
 
     fn load_step(&mut self) {
         let step = self.seq[self.idx % self.seq.len()];
+        self.held = 0.0;
         let mut lowest = (u8::MAX, 0);
         for (k, &n) in step.notes.iter().enumerate() {
+            if n > 0 && self.voices[k].env < 1e-3 {
+                // La voce era spenta: parte subito alla nota giusta, senza glide dal nulla,
+                // e con fasi a caso (con tutte a zero un accordo grande parte con un picco enorme).
+                let phases = [self.rand01(), self.rand01(), self.rand01(), self.rand01()];
+                let v = &mut self.voices[k];
+                v.inc = midi_to_inc(n);
+                for (o, p) in v.oscs.iter_mut().zip(phases) {
+                    o.phase = p;
+                }
+                v.body.phase = phases[3];
+            }
             let v = &mut self.voices[k];
             if n > 0 {
                 let inc = midi_to_inc(n);
-                if v.gain < 1e-3 {
-                    // La voce era spenta: parte subito alla nota giusta, senza glide dal nulla.
-                    v.inc = inc;
-                }
                 v.target_inc = inc;
-                v.target_gain = 1.0;
+                v.on = true;
+                v.vel = step.vel.clamp(0.0, 1.0);
                 if n < lowest.0 {
                     lowest = (n, k);
                 }
             } else {
-                v.target_gain = 0.0;
+                v.on = false;
             }
         }
         self.lowest = lowest.1;
     }
 
     #[inline]
-    fn noise(&mut self) -> f32 {
+    fn rand01(&mut self) -> f32 {
         self.seed = self.seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        (self.seed >> 8) as f32 / (1u32 << 23) as f32 - 1.0
+        (self.seed >> 8) as f32 / (1u32 << 24) as f32
+    }
+
+    #[inline]
+    fn noise(&mut self) -> f32 {
+        self.rand01() * 2.0 - 1.0
     }
 
     /// `advance`: la melodia va avanti solo mentre parli, così "canti" la canzone.
@@ -861,6 +907,7 @@ impl Synth {
     fn next(&mut self, advance: bool) -> f32 {
         if advance {
             self.t += self.bpm / 60.0 / SR;
+            self.held += 1.0 / SR;
             let beats = self.seq[self.idx % self.seq.len()].beats;
             if self.t >= beats {
                 self.t -= beats;
@@ -868,27 +915,35 @@ impl Synth {
                 self.load_step();
             }
         }
-        let (gk, ik) = (self.gain_k, self.glide_k);
+        self.vib_phase = (self.vib_phase + VIBRATO_HZ / SR).fract();
+        let vib_amount = (self.held / VIBRATO_DELAY_S).min(1.0);
+        let vib = 1.0 + VIBRATO_DEPTH * vib_amount * (TAU * self.vib_phase).sin();
+        let (ak, rk, ik) = (self.attack_k, self.release_k, self.glide_k);
         let mut y = 0.0;
         let mut power = 0.0;
         for (k, v) in self.voices.iter_mut().enumerate() {
-            v.gain = v.target_gain + (v.gain - v.target_gain) * gk;
-            if v.gain < 1e-4 {
+            let (target, coeff) = if v.on { (1.0, ak) } else { (0.0, rk) };
+            v.env = target + (v.env - target) * coeff;
+            if v.env < 1e-4 {
                 continue;
             }
             v.inc = v.target_inc + (v.inc - v.target_inc) * ik;
+            let inc = v.inc * vib;
             let mut s = 0.0;
             for (o, d) in v.oscs.iter_mut().zip(DETUNE) {
-                o.inc = v.inc * d;
+                o.inc = inc * d;
                 s += o.saw();
             }
-            power += 3.0 * v.gain * v.gain;
+            // Il volume si normalizza sul numero di note (inviluppo), non sulla velocity:
+            // così la velocity resta una vera differenza di volume tra le note.
+            let e2 = v.env * v.env;
+            power += 3.0 * e2;
             if k == self.lowest {
-                v.body.inc = v.inc;
+                v.body.inc = inc;
                 s += v.body.square() * BODY;
-                power += BODY * BODY * v.gain * v.gain;
+                power += BODY * BODY * e2;
             }
-            y += s * v.gain;
+            y += s * v.env * v.vel;
         }
         if power < 1e-6 {
             return 0.0;
@@ -1371,6 +1426,34 @@ mod tests {
             assert!(tail.iter().all(|s| s.abs() <= 1.0), "ampiezza {amp}: oltre 1");
             assert!((0.4..2.0).contains(&ratio), "ampiezza {amp}: volume {ratio} volte la voce");
         }
+    }
+
+    const BIG_CHORD: &[Step] = &[ch([36, 40, 43, 48, 52, 55, 60, 64, 67, 72, 76, 79, 84, 88, 91, 96], 4.0)];
+    const LOUD: &[Step] = &[Step { vel: 1.0, ..n1(60, 4.0) }];
+    const SOFT: &[Step] = &[Step { vel: 0.5, ..n1(60, 4.0) }];
+
+    fn synth_rms(seq: &'static [Step]) -> f32 {
+        let mut s = Synth::new();
+        s.set(seq, 120.0);
+        let x: Vec<f32> = (0..48_000).map(|_| s.next(true)).collect();
+        (x[4_800..].iter().map(|v| v * v).sum::<f32>() / 43_200.0).sqrt()
+    }
+
+    #[test]
+    fn sixteen_notes_stay_bounded() {
+        let mut s = Synth::new();
+        s.set(BIG_CHORD, 120.0);
+        let x: Vec<f32> = (0..48_000).map(|_| s.next(true)).collect();
+        let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!(x.iter().all(|v| v.is_finite()) && peak < 5.0, "16 note: picco {peak}");
+        let r = synth_rms(BIG_CHORD);
+        assert!((0.3..1.5).contains(&r), "16 note: rms {r}");
+    }
+
+    #[test]
+    fn velocity_changes_volume() {
+        let ratio = synth_rms(SOFT) / synth_rms(LOUD);
+        assert!((0.4..0.65).contains(&ratio), "velocity 0,5 -> volume {ratio}");
     }
 
     #[test]
