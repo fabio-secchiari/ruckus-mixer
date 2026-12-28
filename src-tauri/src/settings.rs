@@ -97,23 +97,50 @@ impl Default for AppSettings {
 }
 
 impl Settings {
+    /// Legge le impostazioni senza mai perdere tutto per un dettaglio:
+    /// - se il file intero non si legge, recupera le sezioni sane (audio, libreria, scorciatoie, app)
+    ///   e mette solo quelle rotte ai valori di partenza;
+    /// - il file rotto viene copiato in `settings.rotto.json`;
+    /// - ogni lettura riuscita lascia una copia in `settings.ok.json`, l'ultima versione buona.
     pub fn load(path: &Path) -> Settings {
-        match std::fs::read_to_string(path) {
-            Ok(text) => match serde_json::from_str::<Settings>(&text) {
-                Ok(mut s) => {
-                    s.audio.migrate();
-                    s
+        let Ok(text) = std::fs::read_to_string(path) else {
+            return Settings::default();
+        };
+        let mut s = match serde_json::from_str::<Settings>(&text) {
+            Ok(s) => {
+                let _ = std::fs::copy(path, path.with_extension("ok.json"));
+                s
+            }
+            Err(e) => {
+                let backup = path.with_extension("rotto.json");
+                log::error!("impostazioni illeggibili ({e}), copia in {}", backup.display());
+                let _ = std::fs::copy(path, backup);
+                Self::salvage(&text)
+            }
+        };
+        s.audio.migrate();
+        s
+    }
+
+    /// Recupera una sezione alla volta da un file che non si legge tutto insieme.
+    fn salvage(text: &str) -> Settings {
+        let mut s = Settings::default();
+        let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(text) else {
+            return s;
+        };
+        fn take<T: serde::de::DeserializeOwned>(map: &serde_json::Map<String, serde_json::Value>, key: &str, into: &mut T) {
+            if let Some(v) = map.get(key) {
+                match serde_json::from_value::<T>(v.clone()) {
+                    Ok(x) => *into = x,
+                    Err(e) => log::error!("sezione «{key}» illeggibile ({e}): rimessa ai valori di partenza"),
                 }
-                Err(e) => {
-                    // Non buttiamo via il file rotto: lo mettiamo da parte per poterlo sistemare a mano.
-                    let backup = path.with_extension("rotto.json");
-                    log::error!("impostazioni illeggibili ({e}), copia in {}", backup.display());
-                    let _ = std::fs::copy(path, backup);
-                    Settings::default()
-                }
-            },
-            Err(_) => Settings::default(),
+            }
         }
+        take(&map, "audio", &mut s.audio);
+        take(&map, "library", &mut s.library);
+        take(&map, "hotkeys", &mut s.hotkeys);
+        take(&map, "app", &mut s.app);
+        s
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
@@ -123,5 +150,39 @@ impl Settings {
         let tmp = path.with_extension("tmp");
         std::fs::write(&tmp, serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?)?;
         std::fs::rename(tmp, path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_broken_section_does_not_wipe_the_others() {
+        let mut good = Settings::default();
+        good.app.theme = "builtin:dedsec".into();
+        good.library.press_again_stops = true;
+        let mut v = serde_json::to_value(&good).unwrap();
+        v["hotkeys"] = serde_json::json!({ "profiles": "non è una lista" });
+        let s = Settings::salvage(&v.to_string());
+        assert_eq!(s.app.theme, "builtin:dedsec");
+        assert!(s.library.press_again_stops);
+        assert_eq!(s.hotkeys.active, HotkeySettings::default().active);
+    }
+
+    #[test]
+    fn load_keeps_a_good_copy_and_survives_garbage() {
+        let dir = std::env::temp_dir().join(format!("ruckus-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        let mut s = Settings::default();
+        s.app.theme = "builtin:dedsec".into();
+        s.save(&path).unwrap();
+        assert_eq!(Settings::load(&path).app.theme, "builtin:dedsec");
+        assert!(dir.join("settings.ok.json").exists());
+        std::fs::write(&path, "{ rotto").unwrap();
+        assert_eq!(Settings::load(&path).app.theme, AppSettings::default().theme);
+        assert!(dir.join("settings.rotto.json").exists());
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

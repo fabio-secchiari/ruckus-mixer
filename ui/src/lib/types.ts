@@ -18,6 +18,8 @@ export type VoiceVocoder =
   | "robot"
   | "tetris"
   | "gangster"
+  | "gangster_full"
+  | "gangster_mono_v5_full"
   | "carol_of_the_bells"
   | "blue_da_ba_dee"
   | "lacrimosa"

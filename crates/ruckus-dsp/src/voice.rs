@@ -17,8 +17,6 @@ const SR: f32 = SAMPLE_RATE as f32;
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum VoiceTone {
-    #[default]
-    Normale,
     /// Voce più grave e piena.
     Maschile,
     /// Molto grave.
@@ -27,20 +25,23 @@ pub enum VoiceTone {
     Personalizzato,
     /// Autotune "stupido" alla Voicemod: tiene la voce su una nota e salta di nota in nota.
     Autotune,
+    #[default]
+    #[serde(other)]
+    Normale,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum VoiceVocoder {
-    /// `faccetta_nera` c'era nella 0.3.3 ed è stata tolta: chi l'aveva scelta torna senza vocoder.
-    #[default]
-    #[serde(alias = "faccetta_nera")]
-    Nessuno,
     Robot,
     /// Melodia di Korobeiniki (tema di Tetris), canto popolare di pubblico dominio.
     Tetris,
-    /// Melodia del ritornello di "Gangsta's Paradise" (Coolio feat. L.V.), in Sol minore.
+    /// Giro di accordi di "Gangsta's Paradise" (Ab-Fm-G7-Cm), accordi a 5 note.
     Gangster,
+    /// Linea monofonica di 100 passi presa da Gangsta's Paradise: fedele ma più "talkbox".
+    GangsterMonoV5Full,
+    /// Accordi a 5 note + la nota della melodia: pieno e fedele.
+    GangsterFull,
     /// Melodia di "Carol of the Bells" (Shchedryk, Mykola Leontovych, 1914 — pubblico dominio).
     CarolOfTheBells,
     /// Ritornello di "Blue (Da Ba Dee)" (Eiffel 65), in Sol minore.
@@ -55,24 +56,31 @@ pub enum VoiceVocoder {
     TheNextEpisode,
     /// Ritornello *"Dale a tu cuerpo alegría Macarena"* (Los Del Río), in Do maggiore.
     Macarena,
+    /// Un valore sconosciuto (un vocoder tolto, come `faccetta_nera`, o salvato da un'altra
+    /// versione) diventa «nessuno» invece di rendere illeggibili tutte le impostazioni.
+    #[default]
+    #[serde(other)]
+    Nessuno,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum VoiceColor {
-    #[default]
-    Nessuno,
     Radio,
     Alieno,
+    #[default]
+    #[serde(other)]
+    Nessuno,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum VoiceSpace {
-    #[default]
-    Nessuno,
     Eco,
     Caverna,
+    #[default]
+    #[serde(other)]
+    Nessuno,
 }
 
 /// Impostazioni della voce.
@@ -433,6 +441,11 @@ impl Reverb {
         Self { combs, allpasses, feedback: 0.84 }
     }
 
+    /// Riverbero con coda più corta (feedback più basso), per esempio una stanza.
+    fn with_feedback(feedback: f32) -> Self {
+        Self { feedback, ..Self::new() }
+    }
+
     fn reset(&mut self) {
         for c in &mut self.combs {
             c.buf.fill(0.0);
@@ -468,26 +481,39 @@ impl Reverb {
 // Vocoder: la voce dà la forma (inviluppo per banda), un sintetizzatore dà le note.
 // ---------------------------------------------------------------------------
 
-const BANDS: usize = 20;
-const MAX_NOTES: usize = 5;
+const BANDS: usize = 24;
+/// Note che possono suonare insieme in un passo. Costa solo oscillatori (le note si sommano
+/// prima dei filtri), quindi 16 è comodo anche per gli accordi presi dai file MIDI.
+const MAX_NOTES: usize = 16;
 
-/// Un passo della sequenza: note MIDI (0 = nessuna) e durata in battiti.
+/// Un passo della sequenza: note MIDI (0 = nessuna), durata in battiti e volume (velocity, 0–1).
 #[derive(Clone, Copy)]
 struct Step {
     notes: [u8; MAX_NOTES],
     beats: f32,
+    vel: f32,
 }
 
 const fn n1(a: u8, beats: f32) -> Step {
     // Melodia raddoppiata all'ottava sotto, per un suono più pieno.
-    Step { notes: [a, a.saturating_sub(12), 0, 0, 0], beats }
+    let mut notes = [0; MAX_NOTES];
+    notes[0] = a;
+    notes[1] = a.saturating_sub(12);
+    Step { notes, beats, vel: 1.0 }
 }
 
-const fn ch(n: [u8; MAX_NOTES], beats: f32) -> Step {
-    Step { notes: n, beats }
+/// Accordo: da 1 a MAX_NOTES note (gli 0 restano spenti).
+const fn ch<const N: usize>(n: [u8; N], beats: f32) -> Step {
+    let mut notes = [0; MAX_NOTES];
+    let mut i = 0;
+    while i < N {
+        notes[i] = n[i];
+        i += 1;
+    }
+    Step { notes, beats, vel: 1.0 }
 }
 
-const REST: Step = Step { notes: [0; MAX_NOTES], beats: 0.5 };
+const REST: Step = Step { notes: [0; MAX_NOTES], beats: 0.5, vel: 1.0 };
 
 /// Korobeiniki (tema A di Tetris), un'ottava sotto per stare vicino alla voce.
 /// E=64 B=59 C=60 D=62 A=57 F=65 A'=69 G=67
@@ -532,28 +558,102 @@ const TETRIS: &[Step] = &[
     n1(57, 1.5),
 ];
 
-/// Ritornello di "Gangsta's Paradise" (Coolio feat. L.V.):
-/// "Been spending most our lives / Living in a gangsta's paradise".
-/// Melodia in Sol minore (G4=67, F4=65, Eb4=63, D4=62, C4=60), con lo stesso
-/// schema di Tetris ma su note singole (n1) invece che su accordi (ch).
+/// Giro armonico di "Gangsta's Paradise" (dal campione di "Pastime Paradise"), in Do minore:
+/// Ab → Fm → G7 → Cm, 2 battiti per accordo a 80 BPM. 5 note: basso + triade + ottava.
+/// È la versione che all'ascolto è risultata più piena e riconoscibile.
 const GANGSTER: &[Step] = &[
-    // "Been spending most our lives"
-    n1(67, 0.5), // G4  – Been
-    n1(67, 0.5), // G4  – spen-
-    n1(67, 0.5), // G4  – -ding
-    n1(63, 0.5), // Eb4 – most
-    n1(65, 0.5), // F4  – our
-    n1(67, 1.5), // G4  – lives (tenuto)
-    // "Living in a gangsta's paradise"
-    n1(65, 0.5), // F4  – Li-
-    n1(63, 0.5), // Eb4 – -vin'
-    n1(62, 0.5), // D4  – in
-    n1(60, 0.5), // C4  – a
-    n1(62, 0.5), // D4  – gang-
-    n1(63, 0.5), // Eb4 – -sta's
-    n1(65, 0.5), // F4  – pa-
-    n1(67, 0.5), // G4  – -ra-
-    n1(65, 1.0), // F4  – -dise
+    ch([44, 56, 60, 63, 68], 2.0),
+    ch([41, 53, 56, 60, 65], 2.0),
+    ch([43, 55, 59, 62, 65], 2.0),
+    ch([36, 48, 51, 55, 60], 2.0),
+];
+
+/// Linea monofonica di 100 passi estratta con Basic Pitch da Gangsta's Paradise
+/// (`--minimum-note-length 300 --onset-threshold 0.8 --minimum-frequency 350 --maximum-frequency 1500`).
+const GANGSTER_MONO_V5_FULL: &[Step] = &[
+    n1(72, 2.0), n1(72, 0.25), n1(60, 0.75), n1(72, 1.0), n1(71, 0.25), n1(59, 1.75),
+    n1(72, 0.75), n1(67, 0.25), n1(55, 1.0), n1(72, 0.25), n1(60, 0.75), n1(72, 1.25),
+    n1(60, 0.75), n1(72, 1.0), n1(71, 0.25), n1(59, 2.0), n1(72, 0.25), n1(60, 0.5),
+    n1(67, 0.5), n1(55, 0.75), n1(72, 0.25), n1(60, 3.75), n1(71, 0.25), n1(59, 0.75),
+    n1(71, 2.0), n1(67, 0.5), n1(55, 0.75), n1(72, 0.25), n1(60, 1.75), n1(72, 2.0),
+    n1(71, 0.25), n1(59, 0.5), n1(71, 1.25), n1(72, 0.75), n1(67, 0.5), n1(55, 0.75),
+    n1(72, 0.25), n1(60, 1.25), n1(60, 2.5), n1(71, 0.25), n1(59, 1.0), n1(71, 0.75),
+    n1(72, 0.75), n1(67, 0.5), n1(67, 0.25), n1(55, 0.75), n1(72, 0.75), n1(72, 1.25),
+    n1(72, 2.0), n1(71, 0.75), n1(71, 2.0), n1(67, 0.5), n1(67, 0.25), n1(55, 0.75),
+    n1(72, 0.25), n1(60, 0.75), n1(72, 1.75), n1(72, 1.25), n1(71, 1.0), n1(71, 0.75),
+    n1(72, 0.75), n1(67, 0.5), n1(67, 0.25), n1(55, 0.75), n1(72, 0.25), n1(60, 3.75),
+    n1(71, 0.25), n1(59, 2.5), n1(67, 0.5), n1(55, 0.75), n1(72, 0.25), n1(60, 1.75),
+    n1(72, 2.0), n1(71, 0.25), n1(59, 1.0), n1(71, 1.0), n1(72, 0.75), n1(67, 0.5),
+    n1(55, 0.75), n1(72, 0.25), n1(60, 0.75), n1(72, 1.0), n1(72, 1.0), n1(72, 1.0),
+    n1(71, 0.25), n1(59, 1.0), n1(71, 1.0), n1(72, 0.75), n1(67, 0.5), n1(55, 0.75),
+    n1(72, 0.75), n1(60, 0.25), n1(72, 1.0), n1(72, 0.25), n1(60, 1.75), n1(71, 2.0),
+    n1(72, 0.75), n1(67, 0.5), n1(55, 0.75), n1(72, 0.25),
+    REST,
+];
+
+/// Accordi del giro (5 note) + la nota della linea monofonica sopra: 61 passi.
+/// Il migliore all'ascolto secondo il logbook.
+const GANGSTER_FULL: &[Step] = &[
+    ch([44, 56, 60, 63, 68, 72], 2.0),
+    ch([41, 53, 56, 60, 65, 72], 0.25),
+    ch([41, 53, 56, 60, 65, 60], 0.75),
+    ch([41, 53, 56, 60, 65, 72], 1.0),
+    ch([43, 55, 59, 62, 65, 71], 0.25),
+    ch([43, 55, 59, 62, 65, 59], 1.75),
+    ch([36, 48, 51, 55, 60, 72], 0.75),
+    ch([36, 48, 51, 55, 60, 67], 0.25),
+    ch([36, 48, 51, 55, 60, 55], 1.0),
+    ch([44, 56, 60, 63, 68, 72], 0.25),
+    ch([44, 56, 60, 63, 68, 60], 0.75),
+    ch([44, 56, 60, 63, 68, 72], 1.25),
+    ch([41, 53, 56, 60, 65, 60], 0.75),
+    ch([41, 53, 56, 60, 65, 72], 1.0),
+    ch([43, 55, 59, 62, 65, 71], 0.25),
+    ch([43, 55, 59, 62, 65, 59], 2.0),
+    ch([36, 48, 51, 55, 60, 72], 0.25),
+    ch([36, 48, 51, 55, 60, 60], 0.5),
+    ch([36, 48, 51, 55, 60, 67], 0.5),
+    ch([36, 48, 51, 55, 60, 55], 0.75),
+    ch([44, 56, 60, 63, 68, 72], 0.25),
+    ch([44, 56, 60, 63, 68, 60], 3.75),
+    ch([43, 55, 59, 62, 65, 71], 0.25),
+    ch([43, 55, 59, 62, 65, 59], 0.75),
+    ch([43, 55, 59, 62, 65, 71], 2.0),
+    ch([36, 48, 51, 55, 60, 67], 0.5),
+    ch([36, 48, 51, 55, 60, 55], 0.75),
+    ch([44, 56, 60, 63, 68, 72], 0.25),
+    ch([44, 56, 60, 63, 68, 60], 1.75),
+    ch([41, 53, 56, 60, 65, 72], 2.0),
+    ch([43, 55, 59, 62, 65, 71], 0.25),
+    ch([43, 55, 59, 62, 65, 59], 0.5),
+    ch([43, 55, 59, 62, 65, 71], 1.25),
+    ch([36, 48, 51, 55, 60, 72], 0.75),
+    ch([36, 48, 51, 55, 60, 67], 0.5),
+    ch([36, 48, 51, 55, 60, 55], 0.75),
+    ch([44, 56, 60, 63, 68, 72], 0.25),
+    ch([44, 56, 60, 63, 68, 60], 1.25),
+    ch([41, 53, 56, 60, 65, 60], 2.5),
+    ch([43, 55, 59, 62, 65, 71], 0.25),
+    ch([43, 55, 59, 62, 65, 59], 1.0),
+    ch([43, 55, 59, 62, 65, 71], 0.75),
+    ch([36, 48, 51, 55, 60, 72], 0.75),
+    ch([36, 48, 51, 55, 60, 67], 0.5),
+    ch([36, 48, 51, 55, 60, 67], 0.25),
+    ch([44, 56, 60, 63, 68, 55], 0.75),
+    ch([44, 56, 60, 63, 68, 72], 0.75),
+    ch([44, 56, 60, 63, 68, 72], 1.25),
+    ch([41, 53, 56, 60, 65, 72], 2.0),
+    ch([43, 55, 59, 62, 65, 71], 0.75),
+    ch([43, 55, 59, 62, 65, 71], 2.0),
+    ch([36, 48, 51, 55, 60, 67], 0.5),
+    ch([44, 56, 60, 63, 68, 67], 0.25),
+    ch([44, 56, 60, 63, 68, 55], 0.75),
+    ch([44, 56, 60, 63, 68, 72], 0.25),
+    ch([44, 56, 60, 63, 68, 60], 0.75),
+    ch([41, 53, 56, 60, 65, 72], 1.75),
+    ch([41, 53, 56, 60, 65, 72], 1.25),
+    ch([43, 55, 59, 62, 65, 71], 1.0),
+    ch([36, 48, 51, 55, 60, 71], 0.75),
     REST,
 ];
 
@@ -707,7 +807,7 @@ const MACARENA: &[Step] = &[
 ];
 
 /// Una nota fissa: la classica voce da robot.
-const ROBOT: &[Step] = &[ch([45, 57, 0, 0, 0], 4.0)];
+const ROBOT: &[Step] = &[ch([45, 57], 4.0)];
 
 #[derive(Clone, Copy, Default)]
 struct Osc {
@@ -715,26 +815,46 @@ struct Osc {
     inc: f32,
 }
 
+/// Correzione polyBLEP: toglie l'aliasing dagli spigoli delle onde (meno "ronzio digitale").
+#[inline]
+fn blep(t: f32, dt: f32) -> f32 {
+    if t < dt {
+        let x = t / dt;
+        x + x - x * x - 1.0
+    } else if t > 1.0 - dt {
+        let x = (t - 1.0) / dt;
+        x * x + x + x + 1.0
+    } else {
+        0.0
+    }
+}
+
 impl Osc {
-    /// Dente di sega con correzione polyBLEP (meno "ronzio digitale").
     #[inline]
-    fn saw(&mut self) -> f32 {
-        let t = self.phase;
-        let dt = self.inc;
-        let mut y = 2.0 * t - 1.0;
-        if dt > 0.0 {
-            if t < dt {
-                let x = t / dt;
-                y -= x + x - x * x - 1.0;
-            } else if t > 1.0 - dt {
-                let x = (t - 1.0) / dt;
-                y -= x * x + x + x + 1.0;
-            }
-        }
-        self.phase += dt;
+    fn tick(&mut self) {
+        self.phase += self.inc;
         if self.phase >= 1.0 {
             self.phase -= 1.0;
         }
+    }
+
+    /// Dente di sega.
+    #[inline]
+    fn saw(&mut self) -> f32 {
+        let (t, dt) = (self.phase, self.inc);
+        let y = 2.0 * t - 1.0 - blep(t, dt);
+        self.tick();
+        y
+    }
+
+    /// Onda quadra: dà "corpo" alla nota più bassa.
+    #[inline]
+    fn square(&mut self) -> f32 {
+        let (t, dt) = (self.phase, self.inc);
+        let mut y = if t < 0.5 { 1.0 } else { -1.0 };
+        y += blep(t, dt);
+        y -= blep((t + 0.5).fract(), dt);
+        self.tick();
         y
     }
 }
@@ -743,18 +863,72 @@ fn midi_to_inc(n: u8) -> f32 {
     440.0 * 2f32.powf((n as f32 - 69.0) / 12.0) / SR
 }
 
+/// Tre denti di sega per nota, stonati di ±10 cent: suono largo, da ensemble.
+const DETUNE: [f32; 3] = [1.0, 1.005_79, 0.994_24];
+/// Quanto rumore entra nel carrier: fa passare le consonanti (s, t, f) attraverso le bande alte.
+const CARRIER_NOISE: f32 = 0.12;
+/// Livello dell'onda quadra sulla nota più bassa.
+const BODY: f32 = 0.5;
+
+/// Vibrato leggero (M-2): 5,5 Hz, ±4 cent. Tenerlo basso, sennò le note sembrano stonate.
+const VIBRATO_HZ: f32 = 5.5;
+const VIBRATO_DEPTH: f32 = 0.002_31; // 4 cent
+/// Il vibrato entra solo sulle note tenute: arriva al massimo dopo ~250 ms dall'inizio della nota.
+const VIBRATO_DELAY_S: f32 = 0.25;
+/// Inviluppo delle note (M-3): attacco 5 ms, rilascio 40 ms.
+const NOTE_ATTACK_S: f32 = 0.005;
+const NOTE_RELEASE_S: f32 = 0.040;
+
+/// Una voce del sintetizzatore: tre oscillatori, il volume e la frequenza si muovono
+/// in modo graduale (niente scatti ai cambi di nota).
+#[derive(Clone, Copy, Default)]
+struct SynthVoice {
+    oscs: [Osc; 3],
+    body: Osc,
+    /// Frequenza attuale e quella verso cui scivola (in incrementi di fase).
+    inc: f32,
+    target_inc: f32,
+    /// Inviluppo 0–1 (attacco/rilascio) e volume della nota (velocity).
+    env: f32,
+    on: bool,
+    vel: f32,
+}
+
 struct Synth {
     seq: &'static [Step],
     bpm: f32,
     idx: usize,
     t: f32,
-    oscs: [[Osc; 2]; MAX_NOTES],
-    active: usize,
+    voices: [SynthVoice; MAX_NOTES],
+    /// Indice della nota più bassa del passo (riceve anche l'onda quadra).
+    lowest: usize,
+    attack_k: f32,
+    release_k: f32,
+    /// Glide di frequenza (~8 ms).
+    glide_k: f32,
+    vib_phase: f32,
+    /// Da quanto (in secondi) suona il passo attuale: serve al vibrato ritardato.
+    held: f32,
+    seed: u32,
 }
 
 impl Synth {
     fn new() -> Self {
-        let mut s = Self { seq: ROBOT, bpm: 120.0, idx: 0, t: 0.0, oscs: [[Osc::default(); 2]; MAX_NOTES], active: 0 };
+        let k = |t: f32| (-1.0 / (t * SR)).exp();
+        let mut s = Self {
+            seq: ROBOT,
+            bpm: 120.0,
+            idx: 0,
+            t: 0.0,
+            voices: [SynthVoice::default(); MAX_NOTES],
+            lowest: 0,
+            attack_k: k(NOTE_ATTACK_S),
+            release_k: k(NOTE_RELEASE_S),
+            glide_k: k(0.008),
+            vib_phase: 0.0,
+            held: 0.0,
+            seed: 0x1234_5678,
+        };
         s.load_step();
         s
     }
@@ -769,19 +943,45 @@ impl Synth {
 
     fn load_step(&mut self) {
         let step = self.seq[self.idx % self.seq.len()];
-        self.active = 0;
+        self.held = 0.0;
+        let mut lowest = (u8::MAX, 0);
         for (k, &n) in step.notes.iter().enumerate() {
+            if n > 0 && self.voices[k].env < 1e-3 {
+                // La voce era spenta: parte subito alla nota giusta, senza glide dal nulla,
+                // e con fasi a caso (con tutte a zero un accordo grande parte con un picco enorme).
+                let phases = [self.rand01(), self.rand01(), self.rand01(), self.rand01()];
+                let v = &mut self.voices[k];
+                v.inc = midi_to_inc(n);
+                for (o, p) in v.oscs.iter_mut().zip(phases) {
+                    o.phase = p;
+                }
+                v.body.phase = phases[3];
+            }
+            let v = &mut self.voices[k];
             if n > 0 {
                 let inc = midi_to_inc(n);
-                // Due oscillatori leggermente stonati tra loro: suono più largo, da coro.
-                self.oscs[k][0].inc = inc * 1.004;
-                self.oscs[k][1].inc = inc * 0.996;
-                self.active += 1;
+                v.target_inc = inc;
+                v.on = true;
+                v.vel = step.vel.clamp(0.0, 1.0);
+                if n < lowest.0 {
+                    lowest = (n, k);
+                }
             } else {
-                self.oscs[k][0].inc = 0.0;
-                self.oscs[k][1].inc = 0.0;
+                v.on = false;
             }
         }
+        self.lowest = lowest.1;
+    }
+
+    #[inline]
+    fn rand01(&mut self) -> f32 {
+        self.seed = self.seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (self.seed >> 8) as f32 / (1u32 << 24) as f32
+    }
+
+    #[inline]
+    fn noise(&mut self) -> f32 {
+        self.rand01() * 2.0 - 1.0
     }
 
     /// `advance`: la melodia va avanti solo mentre parli, così "canti" la canzone.
@@ -789,6 +989,7 @@ impl Synth {
     fn next(&mut self, advance: bool) -> f32 {
         if advance {
             self.t += self.bpm / 60.0 / SR;
+            self.held += 1.0 / SR;
             let beats = self.seq[self.idx % self.seq.len()].beats;
             if self.t >= beats {
                 self.t -= beats;
@@ -796,18 +997,97 @@ impl Synth {
                 self.load_step();
             }
         }
-        if self.active == 0 {
+        self.vib_phase = (self.vib_phase + VIBRATO_HZ / SR).fract();
+        let vib_amount = (self.held / VIBRATO_DELAY_S).min(1.0);
+        let vib = 1.0 + VIBRATO_DEPTH * vib_amount * (TAU * self.vib_phase).sin();
+        let (ak, rk, ik) = (self.attack_k, self.release_k, self.glide_k);
+        let mut y = 0.0;
+        let mut power = 0.0;
+        for (k, v) in self.voices.iter_mut().enumerate() {
+            let (target, coeff) = if v.on { (1.0, ak) } else { (0.0, rk) };
+            v.env = target + (v.env - target) * coeff;
+            if v.env < 1e-4 {
+                continue;
+            }
+            v.inc = v.target_inc + (v.inc - v.target_inc) * ik;
+            let inc = v.inc * vib;
+            let mut s = 0.0;
+            for (o, d) in v.oscs.iter_mut().zip(DETUNE) {
+                o.inc = inc * d;
+                s += o.saw();
+            }
+            // Il volume si normalizza sul numero di note (inviluppo), non sulla velocity:
+            // così la velocity resta una vera differenza di volume tra le note.
+            let e2 = v.env * v.env;
+            power += 3.0 * e2;
+            if k == self.lowest {
+                v.body.inc = inc;
+                s += v.body.square() * BODY;
+                power += BODY * BODY * e2;
+            }
+            y += s * v.env * v.vel;
+        }
+        if power < 1e-6 {
             return 0.0;
         }
-        let mut y = 0.0;
-        for pair in self.oscs.iter_mut() {
-            if pair[0].inc > 0.0 {
-                y += pair[0].saw() + pair[1].saw();
-            }
-        }
-        y / (self.active as f32 * 2.0).sqrt()
+        // Volume costante qualunque sia il numero di note; il rumore segue il volume delle note.
+        let level = power.sqrt();
+        y / level + self.noise() * CARRIER_NOISE * level.min(1.0)
     }
 }
+
+/// Coro leggero: due copie ritardate di poco e modulate lentamente.
+struct Chorus {
+    buf: Vec<f32>,
+    i: usize,
+    phase: [f32; 2],
+}
+
+const CHORUS_LEN: usize = 2048;
+
+impl Chorus {
+    fn new() -> Self {
+        Self { buf: vec![0.0; CHORUS_LEN], i: 0, phase: [0.0, 0.37] }
+    }
+
+    fn reset(&mut self) {
+        self.buf.fill(0.0);
+    }
+
+    #[inline]
+    fn read(&self, delay: f32) -> f32 {
+        let pos = self.i as f32 - delay + CHORUS_LEN as f32;
+        let i0 = pos as usize;
+        let frac = pos - i0 as f32;
+        let a = self.buf[i0 % CHORUS_LEN];
+        let b = self.buf[(i0 + 1) % CHORUS_LEN];
+        a + (b - a) * frac
+    }
+
+    #[inline]
+    fn process(&mut self, x: f32) -> f32 {
+        self.buf[self.i] = x;
+        const RATES: [f32; 2] = [0.71, 1.13];
+        let mut wet = 0.0;
+        for (k, rate) in RATES.into_iter().enumerate() {
+            let p = (self.phase[k] + rate / SR).fract();
+            self.phase[k] = p;
+            // 12 ms ± 3 ms
+            let d = (0.012 + 0.003 * (TAU * p).sin()) * SR;
+            wet += self.read(d);
+        }
+        self.i = (self.i + 1) % CHORUS_LEN;
+        x * 0.75 + wet * 0.35
+    }
+}
+
+/// Bande del vocoder: si sovrappongono (Q 3,5 con due passaggi), così tra una e l'altra
+/// non restano buchi (circa 2 dB di ondulazione invece di 4,5).
+const BAND_LO: f32 = 100.0;
+const BAND_HI: f32 = 10_000.0;
+const BAND_Q: f32 = 3.5;
+/// Volume del vocoder rispetto alla voce che entra.
+const VOC_LOUDNESS: f32 = 0.9;
 
 struct Vocoder {
     coeffs: [Coeffs; BANDS],
@@ -819,15 +1099,27 @@ struct Vocoder {
     sib_c: Coeffs,
     sib_s: State,
     voice_env: f32,
+    /// Volume medio (quadratico) della voce e del vocoder grezzo, per il guadagno automatico.
+    voice_pow: f32,
+    out_pow: f32,
+    pow_k: f32,
+    gain: f32,
+    gain_k: f32,
+    /// Limitatore: inviluppo dei picchi.
+    peak: f32,
+    peak_release: f32,
+    /// Rifinitura per le canzoni (non per il robot): coro e riverbero corto.
+    finish: bool,
+    chorus: Chorus,
+    room: Reverb,
     synth: Synth,
 }
 
 impl Vocoder {
     fn new() -> Self {
-        let (lo, hi) = (120.0f32, 7000.0f32);
         let coeffs = std::array::from_fn(|b| {
-            let f = lo * (hi / lo).powf(b as f32 / (BANDS - 1) as f32);
-            Coeffs::bandpass(f, 5.0, SR)
+            let f = BAND_LO * (BAND_HI / BAND_LO).powf(b as f32 / (BANDS - 1) as f32);
+            Coeffs::bandpass(f, BAND_Q, SR)
         });
         Self {
             coeffs,
@@ -839,6 +1131,16 @@ impl Vocoder {
             sib_c: Coeffs::highpass(5000.0, 0.7, SR),
             sib_s: State::default(),
             voice_env: 0.0,
+            voice_pow: 0.0,
+            out_pow: 0.0,
+            pow_k: (-1.0 / (0.05 * SR)).exp(),
+            gain: 7.0,
+            gain_k: (-1.0 / (0.25 * SR)).exp(),
+            peak: 0.0,
+            peak_release: (-1.0 / (0.08 * SR)).exp(),
+            finish: true,
+            chorus: Chorus::new(),
+            room: Reverb::with_feedback(0.72),
             synth: Synth::new(),
         }
     }
@@ -851,17 +1153,23 @@ impl Vocoder {
         }
         self.sib_s.reset();
         self.voice_env = 0.0;
+        self.voice_pow = 0.0;
+        self.out_pow = 0.0;
+        self.gain = 7.0;
+        self.peak = 0.0;
+        self.chorus.reset();
+        self.room.reset();
     }
 
     #[inline]
     fn process(&mut self, voice: f32) -> f32 {
         let a = voice.abs();
         self.voice_env = if a > self.voice_env { a } else { a + (self.voice_env - a) * 0.9995 };
-        let carrier = self.synth.next(self.voice_env > 0.01);
+        let talking = self.voice_env > 0.01;
+        let carrier = self.synth.next(talking);
         let mut out = 0.0;
         for b in 0..BANDS {
             let c = &self.coeffs[b];
-            // Due passaggi per banda: bande più separate, voce più comprensibile.
             let [m0, m1] = &mut self.modulator[b];
             let m = m1.run(c, m0.run(c, voice));
             let [k0, k1] = &mut self.carrier[b];
@@ -871,9 +1179,44 @@ impl Vocoder {
             self.env[b] = level + (self.env[b] - level) * coeff;
             out += k * self.env[b];
         }
+
+        // Guadagno automatico: il vocoder esce forte quanto la voce (per VOC_LOUDNESS),
+        // senza saturare. Si aggiorna solo mentre parli, così nelle pause non "pompa".
+        let pk = self.pow_k;
+        self.voice_pow = voice * voice + (self.voice_pow - voice * voice) * pk;
+        self.out_pow = out * out + (self.out_pow - out * out) * pk;
+        if talking && self.out_pow > 1e-9 {
+            let want = (VOC_LOUDNESS * (self.voice_pow / self.out_pow).sqrt()).clamp(0.5, 60.0);
+            self.gain = want + (self.gain - want) * self.gain_k;
+        }
+        let mut y = out * self.gain;
+
+        if self.finish {
+            y = self.chorus.process(y);
+            y += self.room.process(y) * 0.35;
+        }
+
         // Le consonanti (s, t, f) non hanno note: le lasciamo passare un po' dalla voce originale.
-        let sib = self.sib_s.run(&self.sib_c, voice) * 0.4;
-        (out * 9.0).tanh() * 0.8 + sib
+        y += self.sib_s.run(&self.sib_c, voice) * 0.4;
+
+        // Limitatore: abbassa il volume sui picchi invece di distorcere.
+        let p = y.abs();
+        self.peak = if p > self.peak { p } else { p + (self.peak - p) * self.peak_release };
+        if self.peak > 0.8 {
+            y *= 0.8 / self.peak;
+        }
+        soft_clip(y)
+    }
+}
+
+/// Lineare fino a 0,8, poi curva morbidamente verso 1: sicurezza contro gli ultimi picchi.
+#[inline]
+fn soft_clip(y: f32) -> f32 {
+    let a = y.abs();
+    if a <= 0.8 {
+        y
+    } else {
+        y.signum() * (0.8 + 0.2 * ((a - 0.8) / 0.2).tanh())
     }
 }
 
@@ -985,6 +1328,8 @@ impl VoiceFx {
                 VoiceVocoder::Robot => self.vocoder.synth.set(ROBOT, 120.0),
                 VoiceVocoder::Tetris => self.vocoder.synth.set(TETRIS, 150.0),
                 VoiceVocoder::Gangster => self.vocoder.synth.set(GANGSTER, 80.0),
+                VoiceVocoder::GangsterMonoV5Full => self.vocoder.synth.set(GANGSTER_MONO_V5_FULL, 80.0),
+                VoiceVocoder::GangsterFull => self.vocoder.synth.set(GANGSTER_FULL, 80.0),
                 VoiceVocoder::CarolOfTheBells => self.vocoder.synth.set(CAROL, 130.0),
                 VoiceVocoder::BlueDaBaDee => self.vocoder.synth.set(BLUE, 130.0),
                 VoiceVocoder::Lacrimosa => self.vocoder.synth.set(LACRIMOSA, 80.0),
@@ -995,6 +1340,8 @@ impl VoiceFx {
                 VoiceVocoder::Nessuno => {}
             }
         }
+        // Coro e riverbero solo sulle canzoni: il robot resta secco.
+        self.vocoder.finish = settings.vocoder != VoiceVocoder::Robot;
     }
 
     fn vocoder_kind(&self) -> VoiceVocoder {
@@ -1003,6 +1350,10 @@ impl VoiceFx {
             VoiceVocoder::Tetris
         } else if std::ptr::eq(seq, GANGSTER) {
             VoiceVocoder::Gangster
+        } else if std::ptr::eq(seq, GANGSTER_MONO_V5_FULL) {
+            VoiceVocoder::GangsterMonoV5Full
+        } else if std::ptr::eq(seq, GANGSTER_FULL) {
+            VoiceVocoder::GangsterFull
         } else if std::ptr::eq(seq, CAROL) {
             VoiceVocoder::CarolOfTheBells
         } else if std::ptr::eq(seq, BLUE) {
@@ -1132,6 +1483,8 @@ mod tests {
         for voc in [
             VoiceVocoder::Tetris,
             VoiceVocoder::Gangster,
+            VoiceVocoder::GangsterMonoV5Full,
+            VoiceVocoder::GangsterFull,
             VoiceVocoder::CarolOfTheBells,
             VoiceVocoder::BlueDaBaDee,
             VoiceVocoder::Lacrimosa,
@@ -1149,6 +1502,48 @@ mod tests {
             let peak = out[12_000..].iter().fold(0.0f32, |m, s| m.max(s.abs()));
             assert!(peak > 0.05 && peak <= 1.2, "{voc:?}: con la voce esce suono, picco {peak}");
         }
+    }
+
+    #[test]
+    fn vocoder_level_follows_voice_without_clipping() {
+        let rms = |x: &[f32]| (x.iter().map(|s| s * s).sum::<f32>() / x.len() as f32).sqrt();
+        for amp in [0.05f32, 0.2, 0.6] {
+            let mut v = VoiceFx::new(with(VoiceTone::Normale, VoiceVocoder::Gangster, VoiceColor::Nessuno, VoiceSpace::Nessuno), 100.0, 0.0);
+            let voice: Vec<f32> = sine(180.0, amp, 96_000).iter().zip(sine(700.0, amp * 0.3, 96_000)).map(|(a, b)| a + b).collect();
+            let out = run(&mut v, &voice);
+            let tail = &out[48_000..];
+            let ratio = rms(tail) / rms(&voice[48_000..]);
+            assert!(tail.iter().all(|s| s.abs() <= 1.0), "ampiezza {amp}: oltre 1");
+            assert!((0.4..2.0).contains(&ratio), "ampiezza {amp}: volume {ratio} volte la voce");
+        }
+    }
+
+    const BIG_CHORD: &[Step] = &[ch([36, 40, 43, 48, 52, 55, 60, 64, 67, 72, 76, 79, 84, 88, 91, 96], 4.0)];
+    const LOUD: &[Step] = &[Step { vel: 1.0, ..n1(60, 4.0) }];
+    const SOFT: &[Step] = &[Step { vel: 0.5, ..n1(60, 4.0) }];
+
+    fn synth_rms(seq: &'static [Step]) -> f32 {
+        let mut s = Synth::new();
+        s.set(seq, 120.0);
+        let x: Vec<f32> = (0..48_000).map(|_| s.next(true)).collect();
+        (x[4_800..].iter().map(|v| v * v).sum::<f32>() / 43_200.0).sqrt()
+    }
+
+    #[test]
+    fn sixteen_notes_stay_bounded() {
+        let mut s = Synth::new();
+        s.set(BIG_CHORD, 120.0);
+        let x: Vec<f32> = (0..48_000).map(|_| s.next(true)).collect();
+        let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!(x.iter().all(|v| v.is_finite()) && peak < 5.0, "16 note: picco {peak}");
+        let r = synth_rms(BIG_CHORD);
+        assert!((0.3..1.5).contains(&r), "16 note: rms {r}");
+    }
+
+    #[test]
+    fn velocity_changes_volume() {
+        let ratio = synth_rms(SOFT) / synth_rms(LOUD);
+        assert!((0.4..0.65).contains(&ratio), "velocity 0,5 -> volume {ratio}");
     }
 
     #[test]
@@ -1180,6 +1575,8 @@ mod tests {
             VoiceVocoder::Robot,
             VoiceVocoder::Tetris,
             VoiceVocoder::Gangster,
+            VoiceVocoder::GangsterMonoV5Full,
+            VoiceVocoder::GangsterFull,
             VoiceVocoder::CarolOfTheBells,
             VoiceVocoder::BlueDaBaDee,
             VoiceVocoder::Lacrimosa,
