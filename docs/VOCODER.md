@@ -84,12 +84,37 @@ python3 scripts/step_to_midi.py --list
 python3 scripts/step_to_midi.py TETRIS tetris.mid
 ```
 
+## Impostazioni e preset che non si rompono (dalla 0.3.6)
+
+Prima, un solo valore sconosciuto in `settings.json` bastava a far ripartire **tutte** le impostazioni
+dai valori di partenza: mixer, effetti, scorciatoie, tema. Succedeva per esempio con un vocoder tolto o
+salvato da un'altra versione (una build locale con varianti in più, poi l'app ufficiale).
+
+Ora succede questo:
+- **Voce:** un tono, vocoder, colore o spazio sconosciuto diventa «nessuno»/«normale» e il resto si
+  legge lo stesso. Il meccanismo è `#[serde(other)]` sulla variante di default, che per questo è
+  l'ultima di ogni enum. Va tenuta in fondo anche quando si aggiungono varianti.
+- **Sezioni:** se una sezione intera non si legge (audio, libreria, scorciatoie, app), si
+  recuperano le altre e solo quella torna ai valori di partenza.
+- **Copie:** il file illeggibile viene copiato in `settings.rotto.json`, e a ogni avvio riuscito resta
+  una copia dell'ultima versione buona in `settings.ok.json`. Per tornare indietro a mano basta
+  rinominarla in `settings.json` con l'app chiusa.
+- **Scrittura:** il salvataggio era già atomico: scrive un file temporaneo e lo rinomina, così un
+  crash a metà non lascia un file troncato.
+
+I test sono `unknown_voice_values_do_not_break_settings`, `a_broken_section_does_not_wipe_the_others`
+e `load_keeps_a_good_copy_and_survives_garbage`.
+
+**Per chi aggiunge o toglie vocoder:** togliere una variante adesso è sicuro, perché chi l'aveva
+scelta torna a «nessuno». Rinominarne una invece fa perdere la scelta: in quel caso si aggiunge
+`#[serde(alias = "vecchio_nome")]` sulla variante nuova.
+
 ## Stato della lista di DeepSeek (`VOCODER-TODO.md`)
 
 | # | Cosa | Stato |
 |---|---|---|
-| QW-1 | Sfoltire le varianti gangster | **Bloccato.** Le varianti non sono nella repo: serve il `voice.rs` locale. |
-| QW-2 | Documentare `GangsterFull` | **Bloccato** per lo stesso motivo. Quando arriva lo integro direttamente (I-1), senza un documento a parte. |
+| QW-1 | Sfoltire le varianti gangster | **Fatto.** Sono entrate solo le 3 tenute: `Gangster` (accordi), `GangsterFull` e `GangsterMonoV5Full`. |
+| QW-2 | Documentare `GangsterFull` | **Fatto:** è direttamente nel codice, con i commenti su come è stato costruito. |
 | QW-3 | Provare "MIDI Clean V3" | **Non fatto.** Il documento non dice dove trovarlo e non sono riuscito a identificarlo. Se ce n'è uno da provare, serve il link. |
 | QW-4 | Script Step → MIDI | **Fatto:** `scripts/step_to_midi.py`, senza `pretty_midi`. |
 | M-1 | Velocity | **Fatto:** campo `vel` su `Step`. |
@@ -98,7 +123,7 @@ python3 scripts/step_to_midi.py TETRIS tetris.mid
 | M-4 | Onda triangolare | **Non fatto, di proposito.** Nel vocoder il carrier deve avere tante armoniche: con un'onda triangolare le bande alte restano vuote e le parole si capiscono meno. Per un suono più morbido conviene abbassare `CARRIER_NOISE` o aumentare `BODY`. |
 | M-5 | Polifonia 16 | **Fatto.** Il costo CPU è stato misurato (T-3). |
 | M-6 | Pattern più lunghi | **In attesa** dei file MIDI. |
-| I-1 | `GangsterFull` nella repo | **In attesa** del `voice.rs` locale. |
+| I-1 | `GangsterFull` nella repo | **Fatto** (0.3.6), insieme a `GangsterMonoV5Full`. `Gangster` ora è il giro di accordi Ab-Fm-G7-Cm. |
 | I-2 | Aggiornare il logbook | Il logbook è un file di DeepSeek, non è nella repo: lo stato aggiornato è in questa pagina. |
 | I-3 | Documentare il flusso `.mid` | **Fatto:** sezione qui sotto. |
 | T-1 | Regressione 0.3.6 | **Fatti i file di ascolto:** per ognuna delle 10 canzoni c'è prima la 0.3.5 e poi la 0.3.6. I livelli sono coerenti (rms 0,09–0,13). Il verdetto va dato a orecchio. |
@@ -135,7 +160,17 @@ Per lavorarci servono:
 
 ## ✅ Completati
 
-### 1. Gangsta's Paradise – Coolio feat. L.V. *(fix)*
+### 1b. Gangsta's Paradise: tre versioni (0.3.6)
+- **`Gangster`** (UI: "Coro gangster"): il giro di accordi Ab → Fm → G7 → Cm, 5 note per accordo
+  (basso + triade + ottava), 2 battiti per accordo a 80 BPM. Sostituisce la melodia in Sol minore
+  descritta qui sotto, perché all'ascolto questa è risultata più piena e riconoscibile.
+- **`GangsterFull`** (UI: "Gangster pieno"): l'accordo più la nota della melodia, 61 passi.
+- **`GangsterMonoV5Full`** (UI: "Gangster melodia"): solo la linea estratta con Basic Pitch, 100 passi.
+  È più fedele ma suona più "talkbox".
+- Le altre 10 varianti di prova (triadi, mono v1–v5, poly v1–v4) sono state scartate all'ascolto e
+  non sono entrate.
+
+### 1. Gangsta's Paradise – Coolio feat. L.V. *(fix, sostituito dalla 1b)*
 - **Data**: prima iterazione
 - **Variante**: `VoiceVocoder::Gangster` (esistente, sostituita)
 - **Tipo di modifica**: **fix** — il pattern precedente era una progressione di accordi

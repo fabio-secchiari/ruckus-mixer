@@ -664,6 +664,18 @@ mod tests {
     }
 
     #[test]
+    fn unknown_voice_values_do_not_break_settings() {
+        // Valori salvati da un'altra versione (o da una build locale con varianti in più).
+        let j = r#"{"on":true,"kind":"voice","tone":"falsetto","vocoder":"gangster_triads","color":"vhs","space":"stadio","mix":100.0,"pitch":0.0}"#;
+        let slot: FxSlot = serde_json::from_str(j).unwrap();
+        let FxParams::Voice { tone, vocoder, color, space, .. } = slot.params else { panic!() };
+        assert_eq!((tone, vocoder, color, space), (VoiceTone::Normale, VoiceVocoder::Nessuno, VoiceColor::Nessuno, VoiceSpace::Nessuno));
+        let full: FxSlot = serde_json::from_str(&j.replace("gangster_triads", "gangster_full")).unwrap();
+        let FxParams::Voice { vocoder, .. } = full.params else { panic!() };
+        assert_eq!(vocoder, VoiceVocoder::GangsterFull);
+    }
+
+    #[test]
     fn update_slot_keeps_type() {
         let mut c = Chain::new(&[FxSlot::new(true, FxParams::Gate { threshold_db: -40.0, release_ms: 50.0 })]);
         assert!(c.update_slot(0, FxSlot::new(false, FxParams::Gate { threshold_db: -30.0, release_ms: 100.0 })));

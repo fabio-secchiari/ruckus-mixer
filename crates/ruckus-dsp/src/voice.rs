@@ -17,8 +17,6 @@ const SR: f32 = SAMPLE_RATE as f32;
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum VoiceTone {
-    #[default]
-    Normale,
     /// Voce più grave e piena.
     Maschile,
     /// Molto grave.
@@ -27,20 +25,23 @@ pub enum VoiceTone {
     Personalizzato,
     /// Autotune "stupido" alla Voicemod: tiene la voce su una nota e salta di nota in nota.
     Autotune,
+    #[default]
+    #[serde(other)]
+    Normale,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum VoiceVocoder {
-    /// `faccetta_nera` c'era nella 0.3.3 ed è stata tolta: chi l'aveva scelta torna senza vocoder.
-    #[default]
-    #[serde(alias = "faccetta_nera")]
-    Nessuno,
     Robot,
     /// Melodia di Korobeiniki (tema di Tetris), canto popolare di pubblico dominio.
     Tetris,
-    /// Melodia del ritornello di "Gangsta's Paradise" (Coolio feat. L.V.), in Sol minore.
+    /// Giro di accordi di "Gangsta's Paradise" (Ab-Fm-G7-Cm), accordi a 5 note.
     Gangster,
+    /// Linea monofonica di 100 passi presa da Gangsta's Paradise: fedele ma più "talkbox".
+    GangsterMonoV5Full,
+    /// Accordi a 5 note + la nota della melodia: pieno e fedele.
+    GangsterFull,
     /// Melodia di "Carol of the Bells" (Shchedryk, Mykola Leontovych, 1914 — pubblico dominio).
     CarolOfTheBells,
     /// Ritornello di "Blue (Da Ba Dee)" (Eiffel 65), in Sol minore.
@@ -55,24 +56,31 @@ pub enum VoiceVocoder {
     TheNextEpisode,
     /// Ritornello *"Dale a tu cuerpo alegría Macarena"* (Los Del Río), in Do maggiore.
     Macarena,
+    /// Un valore sconosciuto (un vocoder tolto, come `faccetta_nera`, o salvato da un'altra
+    /// versione) diventa «nessuno» invece di rendere illeggibili tutte le impostazioni.
+    #[default]
+    #[serde(other)]
+    Nessuno,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum VoiceColor {
-    #[default]
-    Nessuno,
     Radio,
     Alieno,
+    #[default]
+    #[serde(other)]
+    Nessuno,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum VoiceSpace {
-    #[default]
-    Nessuno,
     Eco,
     Caverna,
+    #[default]
+    #[serde(other)]
+    Nessuno,
 }
 
 /// Impostazioni della voce.
@@ -550,28 +558,102 @@ const TETRIS: &[Step] = &[
     n1(57, 1.5),
 ];
 
-/// Ritornello di "Gangsta's Paradise" (Coolio feat. L.V.):
-/// "Been spending most our lives / Living in a gangsta's paradise".
-/// Melodia in Sol minore (G4=67, F4=65, Eb4=63, D4=62, C4=60), con lo stesso
-/// schema di Tetris ma su note singole (n1) invece che su accordi (ch).
+/// Giro armonico di "Gangsta's Paradise" (dal campione di "Pastime Paradise"), in Do minore:
+/// Ab → Fm → G7 → Cm, 2 battiti per accordo a 80 BPM. 5 note: basso + triade + ottava.
+/// È la versione che all'ascolto è risultata più piena e riconoscibile.
 const GANGSTER: &[Step] = &[
-    // "Been spending most our lives"
-    n1(67, 0.5), // G4  – Been
-    n1(67, 0.5), // G4  – spen-
-    n1(67, 0.5), // G4  – -ding
-    n1(63, 0.5), // Eb4 – most
-    n1(65, 0.5), // F4  – our
-    n1(67, 1.5), // G4  – lives (tenuto)
-    // "Living in a gangsta's paradise"
-    n1(65, 0.5), // F4  – Li-
-    n1(63, 0.5), // Eb4 – -vin'
-    n1(62, 0.5), // D4  – in
-    n1(60, 0.5), // C4  – a
-    n1(62, 0.5), // D4  – gang-
-    n1(63, 0.5), // Eb4 – -sta's
-    n1(65, 0.5), // F4  – pa-
-    n1(67, 0.5), // G4  – -ra-
-    n1(65, 1.0), // F4  – -dise
+    ch([44, 56, 60, 63, 68], 2.0),
+    ch([41, 53, 56, 60, 65], 2.0),
+    ch([43, 55, 59, 62, 65], 2.0),
+    ch([36, 48, 51, 55, 60], 2.0),
+];
+
+/// Linea monofonica di 100 passi estratta con Basic Pitch da Gangsta's Paradise
+/// (`--minimum-note-length 300 --onset-threshold 0.8 --minimum-frequency 350 --maximum-frequency 1500`).
+const GANGSTER_MONO_V5_FULL: &[Step] = &[
+    n1(72, 2.0), n1(72, 0.25), n1(60, 0.75), n1(72, 1.0), n1(71, 0.25), n1(59, 1.75),
+    n1(72, 0.75), n1(67, 0.25), n1(55, 1.0), n1(72, 0.25), n1(60, 0.75), n1(72, 1.25),
+    n1(60, 0.75), n1(72, 1.0), n1(71, 0.25), n1(59, 2.0), n1(72, 0.25), n1(60, 0.5),
+    n1(67, 0.5), n1(55, 0.75), n1(72, 0.25), n1(60, 3.75), n1(71, 0.25), n1(59, 0.75),
+    n1(71, 2.0), n1(67, 0.5), n1(55, 0.75), n1(72, 0.25), n1(60, 1.75), n1(72, 2.0),
+    n1(71, 0.25), n1(59, 0.5), n1(71, 1.25), n1(72, 0.75), n1(67, 0.5), n1(55, 0.75),
+    n1(72, 0.25), n1(60, 1.25), n1(60, 2.5), n1(71, 0.25), n1(59, 1.0), n1(71, 0.75),
+    n1(72, 0.75), n1(67, 0.5), n1(67, 0.25), n1(55, 0.75), n1(72, 0.75), n1(72, 1.25),
+    n1(72, 2.0), n1(71, 0.75), n1(71, 2.0), n1(67, 0.5), n1(67, 0.25), n1(55, 0.75),
+    n1(72, 0.25), n1(60, 0.75), n1(72, 1.75), n1(72, 1.25), n1(71, 1.0), n1(71, 0.75),
+    n1(72, 0.75), n1(67, 0.5), n1(67, 0.25), n1(55, 0.75), n1(72, 0.25), n1(60, 3.75),
+    n1(71, 0.25), n1(59, 2.5), n1(67, 0.5), n1(55, 0.75), n1(72, 0.25), n1(60, 1.75),
+    n1(72, 2.0), n1(71, 0.25), n1(59, 1.0), n1(71, 1.0), n1(72, 0.75), n1(67, 0.5),
+    n1(55, 0.75), n1(72, 0.25), n1(60, 0.75), n1(72, 1.0), n1(72, 1.0), n1(72, 1.0),
+    n1(71, 0.25), n1(59, 1.0), n1(71, 1.0), n1(72, 0.75), n1(67, 0.5), n1(55, 0.75),
+    n1(72, 0.75), n1(60, 0.25), n1(72, 1.0), n1(72, 0.25), n1(60, 1.75), n1(71, 2.0),
+    n1(72, 0.75), n1(67, 0.5), n1(55, 0.75), n1(72, 0.25),
+    REST,
+];
+
+/// Accordi del giro (5 note) + la nota della linea monofonica sopra: 61 passi.
+/// Il migliore all'ascolto secondo il logbook.
+const GANGSTER_FULL: &[Step] = &[
+    ch([44, 56, 60, 63, 68, 72], 2.0),
+    ch([41, 53, 56, 60, 65, 72], 0.25),
+    ch([41, 53, 56, 60, 65, 60], 0.75),
+    ch([41, 53, 56, 60, 65, 72], 1.0),
+    ch([43, 55, 59, 62, 65, 71], 0.25),
+    ch([43, 55, 59, 62, 65, 59], 1.75),
+    ch([36, 48, 51, 55, 60, 72], 0.75),
+    ch([36, 48, 51, 55, 60, 67], 0.25),
+    ch([36, 48, 51, 55, 60, 55], 1.0),
+    ch([44, 56, 60, 63, 68, 72], 0.25),
+    ch([44, 56, 60, 63, 68, 60], 0.75),
+    ch([44, 56, 60, 63, 68, 72], 1.25),
+    ch([41, 53, 56, 60, 65, 60], 0.75),
+    ch([41, 53, 56, 60, 65, 72], 1.0),
+    ch([43, 55, 59, 62, 65, 71], 0.25),
+    ch([43, 55, 59, 62, 65, 59], 2.0),
+    ch([36, 48, 51, 55, 60, 72], 0.25),
+    ch([36, 48, 51, 55, 60, 60], 0.5),
+    ch([36, 48, 51, 55, 60, 67], 0.5),
+    ch([36, 48, 51, 55, 60, 55], 0.75),
+    ch([44, 56, 60, 63, 68, 72], 0.25),
+    ch([44, 56, 60, 63, 68, 60], 3.75),
+    ch([43, 55, 59, 62, 65, 71], 0.25),
+    ch([43, 55, 59, 62, 65, 59], 0.75),
+    ch([43, 55, 59, 62, 65, 71], 2.0),
+    ch([36, 48, 51, 55, 60, 67], 0.5),
+    ch([36, 48, 51, 55, 60, 55], 0.75),
+    ch([44, 56, 60, 63, 68, 72], 0.25),
+    ch([44, 56, 60, 63, 68, 60], 1.75),
+    ch([41, 53, 56, 60, 65, 72], 2.0),
+    ch([43, 55, 59, 62, 65, 71], 0.25),
+    ch([43, 55, 59, 62, 65, 59], 0.5),
+    ch([43, 55, 59, 62, 65, 71], 1.25),
+    ch([36, 48, 51, 55, 60, 72], 0.75),
+    ch([36, 48, 51, 55, 60, 67], 0.5),
+    ch([36, 48, 51, 55, 60, 55], 0.75),
+    ch([44, 56, 60, 63, 68, 72], 0.25),
+    ch([44, 56, 60, 63, 68, 60], 1.25),
+    ch([41, 53, 56, 60, 65, 60], 2.5),
+    ch([43, 55, 59, 62, 65, 71], 0.25),
+    ch([43, 55, 59, 62, 65, 59], 1.0),
+    ch([43, 55, 59, 62, 65, 71], 0.75),
+    ch([36, 48, 51, 55, 60, 72], 0.75),
+    ch([36, 48, 51, 55, 60, 67], 0.5),
+    ch([36, 48, 51, 55, 60, 67], 0.25),
+    ch([44, 56, 60, 63, 68, 55], 0.75),
+    ch([44, 56, 60, 63, 68, 72], 0.75),
+    ch([44, 56, 60, 63, 68, 72], 1.25),
+    ch([41, 53, 56, 60, 65, 72], 2.0),
+    ch([43, 55, 59, 62, 65, 71], 0.75),
+    ch([43, 55, 59, 62, 65, 71], 2.0),
+    ch([36, 48, 51, 55, 60, 67], 0.5),
+    ch([44, 56, 60, 63, 68, 67], 0.25),
+    ch([44, 56, 60, 63, 68, 55], 0.75),
+    ch([44, 56, 60, 63, 68, 72], 0.25),
+    ch([44, 56, 60, 63, 68, 60], 0.75),
+    ch([41, 53, 56, 60, 65, 72], 1.75),
+    ch([41, 53, 56, 60, 65, 72], 1.25),
+    ch([43, 55, 59, 62, 65, 71], 1.0),
+    ch([36, 48, 51, 55, 60, 71], 0.75),
     REST,
 ];
 
@@ -1246,6 +1328,8 @@ impl VoiceFx {
                 VoiceVocoder::Robot => self.vocoder.synth.set(ROBOT, 120.0),
                 VoiceVocoder::Tetris => self.vocoder.synth.set(TETRIS, 150.0),
                 VoiceVocoder::Gangster => self.vocoder.synth.set(GANGSTER, 80.0),
+                VoiceVocoder::GangsterMonoV5Full => self.vocoder.synth.set(GANGSTER_MONO_V5_FULL, 80.0),
+                VoiceVocoder::GangsterFull => self.vocoder.synth.set(GANGSTER_FULL, 80.0),
                 VoiceVocoder::CarolOfTheBells => self.vocoder.synth.set(CAROL, 130.0),
                 VoiceVocoder::BlueDaBaDee => self.vocoder.synth.set(BLUE, 130.0),
                 VoiceVocoder::Lacrimosa => self.vocoder.synth.set(LACRIMOSA, 80.0),
@@ -1266,6 +1350,10 @@ impl VoiceFx {
             VoiceVocoder::Tetris
         } else if std::ptr::eq(seq, GANGSTER) {
             VoiceVocoder::Gangster
+        } else if std::ptr::eq(seq, GANGSTER_MONO_V5_FULL) {
+            VoiceVocoder::GangsterMonoV5Full
+        } else if std::ptr::eq(seq, GANGSTER_FULL) {
+            VoiceVocoder::GangsterFull
         } else if std::ptr::eq(seq, CAROL) {
             VoiceVocoder::CarolOfTheBells
         } else if std::ptr::eq(seq, BLUE) {
@@ -1395,6 +1483,8 @@ mod tests {
         for voc in [
             VoiceVocoder::Tetris,
             VoiceVocoder::Gangster,
+            VoiceVocoder::GangsterMonoV5Full,
+            VoiceVocoder::GangsterFull,
             VoiceVocoder::CarolOfTheBells,
             VoiceVocoder::BlueDaBaDee,
             VoiceVocoder::Lacrimosa,
@@ -1485,6 +1575,8 @@ mod tests {
             VoiceVocoder::Robot,
             VoiceVocoder::Tetris,
             VoiceVocoder::Gangster,
+            VoiceVocoder::GangsterMonoV5Full,
+            VoiceVocoder::GangsterFull,
             VoiceVocoder::CarolOfTheBells,
             VoiceVocoder::BlueDaBaDee,
             VoiceVocoder::Lacrimosa,
